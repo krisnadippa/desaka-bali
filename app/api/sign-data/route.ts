@@ -1,0 +1,312 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { RentalFormData } from "@/lib/rental-agreement";
+import {
+  createContract,
+  deleteContract,
+  getContractById,
+  listContracts,
+  updateContract,
+} from "@/lib/rental-storage";
+
+async function isAdminSession(): Promise<boolean> {
+  if (!isDatabaseEnabled) {
+    return true;
+  }
+  try {
+    const session = await auth();
+    return Boolean(session?.user);
+  } catch {
+    return false;
+  }
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    // Public single-contract lookup by ID
+    if (id) {
+      const record = await getContractById(id);
+      if (!record) {
+        return NextResponse.json(
+          { error: "Data kontrak tidak ditemukan" },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({
+        id: record.id,
+        data: record.data,
+        createdAt: record.createdAt,
+      });
+    }
+
+    // List / Pending / Excel export requires admin session
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const fromInvoice = searchParams.get("fromInvoice");
+    if (fromInvoice) {
+      const inv: any = await prisma.invoice.findUnique({
+        where: { id: fromInvoice },
+        include: { items: true },
+      });
+      if (!inv) {
+        return NextResponse.json({ error: "Invoice tidak ditemukan" }, { status: 404 });
+      }
+      const items = Array.isArray(inv.items) ? inv.items : [];
+      const vehicleItem =
+        items.find((it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan") ||
+        items[0] ||
+        null;
+      return NextResponse.json({
+        invoice: {
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          customerName: inv.customerName || "",
+          customerPhone: inv.customerPhone || "",
+          customerEmail: inv.customerEmail || "",
+          invoiceDate:
+            inv.invoiceDate instanceof Date
+              ? inv.invoiceDate.toISOString().split("T")[0]
+              : String(inv.invoiceDate || "").split("T")[0],
+          dueDate:
+            inv.dueDate instanceof Date
+              ? inv.dueDate.toISOString().split("T")[0]
+              : String(inv.dueDate || "").split("T")[0],
+          status: inv.status || "Pending",
+          paymentType: inv.paymentType || "Full",
+          dpAmount: Number(inv.dpAmount || 0),
+          paidFull: Boolean(inv.paidFull),
+          paidRemainingAmount: Number(inv.paidRemainingAmount || 0),
+          discount: Number(inv.discount || 0),
+          grandTotal: Number(inv.grandTotal || 0),
+          vehicleItem: vehicleItem
+            ? {
+                name: vehicleItem.name || vehicleItem.itemName || "",
+                description: vehicleItem.description || "",
+                quantity: Number(vehicleItem.quantity || 1),
+                price: Number(vehicleItem.price || 0),
+                subtotal: Number(vehicleItem.subtotal || 0),
+              }
+            : null,
+        },
+      });
+    }
+
+    const pending = searchParams.get("pending") === "true";
+    if (pending) {
+      const [invoices, contractsRes] = await Promise.all([
+        prisma.invoice.findMany({
+          include: { items: true },
+          orderBy: { createdAt: "desc" },
+        }),
+        listContracts({ all: true }),
+      ]);
+
+      const processedInvoiceIds = new Set(
+        contractsRes.list.map((c) => c.data.invoiceId).filter(Boolean)
+      );
+      const processedInvoiceNumbers = new Set(
+        contractsRes.list.map((c) => c.data.invoiceNumber).filter(Boolean)
+      );
+
+      const pendingList = (invoices as any[])
+        .map((inv) => {
+          const items = Array.isArray(inv.items) ? inv.items : [];
+          const vehicleItem = items.find(
+            (it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan"
+          );
+          return { inv, vehicleItem };
+        })
+        .filter(({ inv, vehicleItem }) => {
+          if (!vehicleItem) return false;
+          if (String(inv.status).toLowerCase() === "cancelled") return false;
+          if (processedInvoiceIds.has(inv.id)) return false;
+          if (processedInvoiceNumbers.has(inv.invoiceNumber)) return false;
+          return true;
+        })
+        .map(({ inv, vehicleItem }) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          customerName: inv.customerName || "",
+          customerPhone: inv.customerPhone || "",
+          customerEmail: inv.customerEmail || "",
+          invoiceDate:
+            inv.invoiceDate instanceof Date
+              ? inv.invoiceDate.toISOString().split("T")[0]
+              : String(inv.invoiceDate || "").split("T")[0],
+          dueDate:
+            inv.dueDate instanceof Date
+              ? inv.dueDate.toISOString().split("T")[0]
+              : String(inv.dueDate || "").split("T")[0],
+          status: inv.status || "Pending",
+          paymentType: inv.paymentType || "Full",
+          dpAmount: Number(inv.dpAmount || 0),
+          paidFull: Boolean(inv.paidFull),
+          paidRemainingAmount: Number(inv.paidRemainingAmount || 0),
+          discount: Number(inv.discount || 0),
+          grandTotal: Number(inv.grandTotal || 0),
+          vehicleItem: {
+            name: vehicleItem.name || vehicleItem.itemName || "",
+            description: vehicleItem.description || "",
+            quantity: Number(vehicleItem.quantity || 1),
+            price: Number(vehicleItem.price || 0),
+            subtotal: Number(vehicleItem.subtotal || 0),
+          },
+        }));
+
+      return NextResponse.json({
+        list: pendingList,
+        total: pendingList.length,
+      });
+    }
+
+    const search = searchParams.get("search") ?? "";
+    const all = searchParams.get("all") === "true";
+    const page = Number(searchParams.get("page") ?? "1") || 1;
+    const limit = Number(searchParams.get("limit") ?? "10") || 10;
+
+    const result = await listContracts({ search, page, limit, all });
+    return NextResponse.json(result);
+  } catch (error) {
+    console.error("GET /api/sign-data error:", error);
+    return NextResponse.json(
+      { error: "Gagal mengambil data kontrak" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    const body = await request.json();
+    const incomingData = (body?.data ?? body) as Partial<RentalFormData>;
+    const isAdmin = await isAdminSession();
+
+    // Create new contract -> Admin only
+    if (!id) {
+      if (!isAdmin) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const created = await createContract(incomingData as RentalFormData);
+      return NextResponse.json({
+        id: created.id,
+        data: created.data,
+        createdAt: created.createdAt,
+      });
+    }
+
+    // Update existing contract
+    const existing = await getContractById(id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Data kontrak tidak ditemukan" },
+        { status: 404 }
+      );
+    }
+
+    if (isAdmin) {
+      const merged: RentalFormData = {
+        ...existing.data,
+        ...incomingData,
+        ktpPhotos: Array.isArray(incomingData.ktpPhotos)
+          ? incomingData.ktpPhotos.slice(0, 2)
+          : existing.data.ktpPhotos,
+        carPhotos: Array.isArray(incomingData.carPhotos)
+          ? incomingData.carPhotos.slice(0, 2)
+          : existing.data.carPhotos,
+      };
+      const updated = await updateContract(id, merged);
+      return NextResponse.json({
+        id: updated!.id,
+        data: updated!.data,
+        createdAt: updated!.createdAt,
+      });
+    }
+
+    // Customer-side partial update: only signatureRenter, photos, damageMarkers, and previously empty identity fields
+    const identityFields: (keyof Pick<
+      RentalFormData,
+      "renterName" | "idType" | "idNumber" | "phone" | "email" | "address"
+    >)[] = ["renterName", "idType", "idNumber", "phone", "email", "address"];
+
+    const sanitized: RentalFormData = {
+      ...existing.data,
+      signatureRenter:
+        typeof incomingData.signatureRenter === "string"
+          ? incomingData.signatureRenter
+          : existing.data.signatureRenter,
+      ktpPhotos: Array.isArray(incomingData.ktpPhotos)
+        ? incomingData.ktpPhotos.slice(0, 2)
+        : existing.data.ktpPhotos,
+      carPhotos: Array.isArray(incomingData.carPhotos)
+        ? incomingData.carPhotos.slice(0, 2)
+        : existing.data.carPhotos,
+      damageMarkers: Array.isArray(incomingData.damageMarkers)
+        ? incomingData.damageMarkers
+        : existing.data.damageMarkers,
+    };
+
+    for (const field of identityFields) {
+      const currentVal = existing.data[field];
+      const nextVal = incomingData[field];
+      if ((!currentVal || !String(currentVal).trim()) && typeof nextVal === "string" && nextVal.trim()) {
+        sanitized[field] = nextVal.trim();
+      }
+    }
+
+    const updated = await updateContract(id, sanitized);
+    return NextResponse.json({
+      id: updated!.id,
+      data: updated!.data,
+      createdAt: updated!.createdAt,
+    });
+  } catch (error) {
+    console.error("POST /api/sign-data error:", error);
+    return NextResponse.json(
+      { error: "Gagal menyimpan data kontrak" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json(
+        { error: "Parameter id wajib diisi" },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await deleteContract(id);
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "Data kontrak tidak ditemukan" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("DELETE /api/sign-data error:", error);
+    return NextResponse.json(
+      { error: "Gagal menghapus data kontrak" },
+      { status: 500 }
+    );
+  }
+}

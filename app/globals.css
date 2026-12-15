@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme {
+  --font-outfit: var(--font-outfit), ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display: var(--font-plus-jakarta), sans-serif;
+  --font-headline: var(--font-plus-jakarta), sans-serif;
+  --font-title: var(--font-plus-jakarta), sans-serif;
+  --font-body: var(--font-be-vietnam), sans-serif;
+  --font-label: var(--font-be-vietnam), sans-serif;
+  --font-mono: var(--font-red-hat-mono), monospace;
+
+  --color-brand-cyan: #40B5AD;
+  --color-brand-teal: #1a3636;
+  --color-brand-light: #f8fafc;
+
+  --color-accent-orange: #EA580C;
+  --color-trust-green: #15803D;
+  --color-trust-green-container: #EA580C;
+  --color-star-amber: #F59E0B;
+  --color-trust-amber: #F59E0B;
+  --color-price-coral: #C2410C;
+  --color-price-purple: #B45309;
+  --color-light-primary: #C2410C;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #1C1917;
+  --color-light-on-primary-container: #FFFFFF;
+  --color-light-secondary: #B45309;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FEF3C7;
+  --color-light-on-secondary-container: #1C1917;
+  --color-light-tertiary: #1C1917;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-background: #FAF9F6;
+  --color-light-on-background: #1C1917;
+  --color-light-surface: #FAF9F6;
+  --color-light-surface-bright: #FFFFFF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #FEF9EC;
+  --color-light-surface-container: #FEF3C7;
+  --color-light-on-surface: #1C1917;
+  --color-light-on-surface-variant: #57534E;
+  --color-light-outline: #A8A29E;
+  --color-light-outline-variant: #E7E5E4;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #1e293b;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-outfit);
+}
+
+/* Hide scrollbar for cleaner look */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f1f1; 
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1; 
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8; 
+}
+
+@utility scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ===== PRINT STYLES ===== */
+@media print {
+  @page {
+    margin: 1.5cm 1.5cm 1.5cm 1.5cm;
+    size: A4;
+  }
+
+  html,
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Force all containers to white, no grey background */
+  * {
+    background-color: transparent;
+  }
+
+  /* Exceptions: keep white and colored elements intact */
+  #invoice-print-area,
+  #invoice-print-area * {
+    background-color: revert;
+  }
+}
+
+/* Google Translate UI Overrides */
+body {
+  top: 0 !important;
+  position: static !important;
+}
+.skiptranslate iframe {
+  display: none !important;
+}
+#goog-gt-tt {
+  display: none !important;
+}
+.goog-te-spinner-pos {
+  display: none !important;
+}
