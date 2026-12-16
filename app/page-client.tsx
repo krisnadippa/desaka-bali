@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import DatePickerField from "@/components/DatePickerField";
 import {
   ArrowRight,
   Award,
@@ -595,35 +596,32 @@ export default function PageClient({
                       </label>
 
                       {/* Pick-up Date */}
-                      <label className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
+                      <div className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
                         <span className="text-[12px] leading-[16px] text-[#57534E]">
                           Pick-up Date
                         </span>
-                        <div className="flex items-center justify-between gap-1">
-                          <input
-                            type="date"
-                            value={pickupDate}
-                            onChange={(e) => setPickupDate(e.target.value)}
-                            className="w-full bg-transparent border-0 p-0 text-[14px] leading-[20px] font-semibold text-[#1C1917] tabular-nums focus:outline-none focus:ring-0 cursor-pointer"
-                          />
-                        </div>
-                      </label>
+                        <DatePickerField
+                          value={pickupDate}
+                          onChange={(val) => {
+                            setPickupDate(val);
+                            if (returnDate && val && returnDate < val) setReturnDate(val);
+                          }}
+                          variant="inline"
+                        />
+                      </div>
 
                       {/* Return Date */}
-                      <label className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
+                      <div className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
                         <span className="text-[12px] leading-[16px] text-[#57534E]">
                           Return Date
                         </span>
-                        <div className="flex items-center justify-between gap-1">
-                          <input
-                            type="date"
-                            value={returnDate}
-                            min={pickupDate}
-                            onChange={(e) => setReturnDate(e.target.value)}
-                            className="w-full bg-transparent border-0 p-0 text-[14px] leading-[20px] font-semibold text-[#1C1917] tabular-nums focus:outline-none focus:ring-0 cursor-pointer"
-                          />
-                        </div>
-                      </label>
+                        <DatePickerField
+                          value={returnDate}
+                          min={pickupDate || undefined}
+                          onChange={setReturnDate}
+                          variant="inline"
+                        />
+                      </div>
 
                       {/* Vehicle Type */}
                       <SearchDropdown
@@ -654,19 +652,16 @@ export default function PageClient({
                       </label>
 
                       {/* Start Date */}
-                      <label className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
+                      <div className="lg:col-span-2 flex flex-col gap-1 px-2 py-1 rounded lg:border-l lg:border-[#E7E5E4]/60 hover:bg-[#FEF9EC]/50 transition-colors">
                         <span className="text-[12px] leading-[16px] text-[#57534E]">
                           Start Date
                         </span>
-                        <div className="flex items-center justify-between gap-1">
-                          <input
-                            type="date"
-                            value={checkinDate}
-                            onChange={(e) => setCheckinDate(e.target.value)}
-                            className="w-full bg-transparent border-0 p-0 text-[14px] leading-[20px] font-semibold text-[#1C1917] tabular-nums focus:outline-none focus:ring-0 cursor-pointer"
-                          />
-                        </div>
-                      </label>
+                        <DatePickerField
+                          value={checkinDate}
+                          onChange={setCheckinDate}
+                          variant="inline"
+                        />
+                      </div>
 
                       {/* Duration */}
                       <SearchDropdown
@@ -803,7 +798,7 @@ export default function PageClient({
                         image: firstImg,
                         fallbackImage: "/images/destinasi.jpg",
                         alt: pkg.name,
-                        href: `/destinasi?destination=${encodeURIComponent(pkg.name)}`,
+                        href: `/destinasi/${encodeURIComponent(pkg.id)}`,
                       };
                     })
                 : POPULAR_DESTINATIONS.map((d, idx) => ({

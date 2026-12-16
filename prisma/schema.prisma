@@ -102,6 +102,7 @@ model Vehicle {
   brand          String
   locations      String[]
   capacity       Int
+  totalUnits     Int      @default(1)
   pricePerDay    Float
   discount       Float    @default(0)
   driverIncluded Boolean  @default(false)

@@ -7,6 +7,7 @@ export const VehicleSchema = z.object({
   brand: z.string().optional(),
   locations: z.array(z.string()).min(1, "Pilih minimal satu lokasi").optional(),
   capacity: z.number().int().positive("Kapasitas harus positif").optional(),
+  totalUnits: z.number().int().min(1, "Minimal 1 unit").default(1).optional(),
   pricePerDay: z.number().nonnegative("Harga tidak boleh negatif"),
   discount: z.number().nonnegative("Diskon tidak boleh negatif").optional(),
   driverIncluded: z.boolean().default(false),

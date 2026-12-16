@@ -308,10 +308,10 @@ export default function DestinasiClient({
                   const finalPrice = getDiscountedPrice(pkg.price, pkg.discount);
 
                   return (
-                    <article
+                    <Link
                       key={pkg.id}
-                      onClick={() => handleOpenDetail(pkg)}
-                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200 cursor-pointer"
+                      href={`/destinasi/${encodeURIComponent(pkg.id)}`}
+                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
                     >
                       <div className="relative h-52 overflow-hidden bg-[#FEF9EC]">
                         <img
@@ -359,7 +359,7 @@ export default function DestinasiClient({
                           </div>
                         </div>
                       </div>
-                    </article>
+                    </Link>
                   );
                 })}
               </div>

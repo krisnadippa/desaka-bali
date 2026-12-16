@@ -70,7 +70,7 @@ const locationOptions = [
 ];
 
 const defaultForm: Partial<Vehicle & { vehicleType: string }> = {
-  name: "", vehicleType: "Car", brand: "", locations: ["Bali"], capacity: 4, pricePerDay: 0, discount: 0,
+  name: "", vehicleType: "Car", brand: "", locations: ["Bali"], capacity: 4, totalUnits: 1, pricePerDay: 0, discount: 0,
   driverIncluded: false, description: "", imageUrl: "", status: "Active",
 };
 
@@ -243,6 +243,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
               <div className="flex items-center gap-3 text-[12px] text-slate-500">
                 <span className="flex items-center gap-1"><MapPin size={12} /> {(veh.locations || []).join(", ") || "Bali"}</span>
                 <span className="flex items-center gap-1"><Users size={12} /> {veh.capacity} org</span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">{veh.totalUnits || 1} unit</span>
               </div>
               
               <p className="text-[12.5px] text-slate-500 line-clamp-2">{veh.description}</p>
@@ -289,6 +290,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
           <Select label="Tipe Kendaraan" id="veh-type" options={typeOptions} value={(form as any).vehicleType || (form as any).type || "Car"} onChange={(e) => setForm((p) => ({ ...p, vehicleType: e.target.value }))} />
           <Input label="Brand" placeholder="Toyota, Honda, dll" value={form.brand || ""} onChange={(e) => setForm((p) => ({ ...p, brand: e.target.value }))} id="veh-brand" />
           <Input label="Kapasitas Penumpang" type="number" value={form.capacity || ""} onChange={(e) => setForm((p) => ({ ...p, capacity: Number(e.target.value) }))} id="veh-capacity" />
+          <Input label="Jumlah Unit (Stok)" type="number" min={1} value={form.totalUnits ?? 1} onChange={(e) => setForm((p) => ({ ...p, totalUnits: Math.max(1, Number(e.target.value) || 1) }))} id="veh-units" />
           <div className="sm:col-span-2">
             <label className="block text-[13px] font-medium text-slate-700 mb-1.5">Lokasi (Bisa pilih lebih dari satu)</label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg max-h-40 overflow-y-auto">

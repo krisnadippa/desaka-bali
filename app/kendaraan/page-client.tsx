@@ -292,11 +292,16 @@ export default function KendaraanClient({
                   const hasDiscount = Number(veh.discount || 0) > 0;
                   const finalPrice = getDiscountedPrice(veh.pricePerDay, veh.discount);
 
+                  const dateQuery = new URLSearchParams();
+                  if (startDate) dateQuery.set("start", startDate);
+                  if (endDate) dateQuery.set("end", endDate);
+                  const qs = dateQuery.toString();
+
                   return (
-                    <article
+                    <Link
                       key={veh.id}
-                      onClick={() => handleOpenDetail(veh)}
-                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200 cursor-pointer"
+                      href={`/kendaraan/${encodeURIComponent(veh.id)}${qs ? `?${qs}` : ""}`}
+                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
                     >
                       <div className="relative h-52 overflow-hidden bg-[#FEF9EC]">
                         <img
@@ -351,7 +356,7 @@ export default function KendaraanClient({
                           </div>
                         </div>
                       </div>
-                    </article>
+                    </Link>
                   );
                 })}
               </div>

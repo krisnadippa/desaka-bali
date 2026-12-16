@@ -98,6 +98,7 @@ export interface Vehicle {
   brand: string;
   locations: string[];
   capacity: number;
+  totalUnits?: number;
   pricePerDay: number;
   driverIncluded: boolean;
   description: string;

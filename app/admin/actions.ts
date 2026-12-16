@@ -132,6 +132,7 @@ export async function saveVehicle(rawData: any) {
       brand: data.brand || "",
       locations: data.locations || [],
       capacity: data.capacity || 4,
+      totalUnits: data.totalUnits ?? 1,
       pricePerDay: data.pricePerDay,
       discount: data.discount || 0,
       driverIncluded: data.driverIncluded,
@@ -148,6 +149,7 @@ export async function saveVehicle(rawData: any) {
       create: dbData,
     });
     revalidatePath("/admin/vehicles");
+    revalidatePath("/kendaraan");
     revalidatePath("/destinasi");
     revalidatePath("/");
     return result;
@@ -161,6 +163,7 @@ export async function deleteVehicle(id: string) {
   try {
     await prisma.vehicle.delete({ where: { id } });
     revalidatePath("/admin/vehicles");
+    revalidatePath("/kendaraan");
     revalidatePath("/destinasi");
     revalidatePath("/");
   } catch (error) {
