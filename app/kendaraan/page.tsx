@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import KendaraanClient from "./page-client";
 import type { Vehicle } from "@/lib/admin-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata = {
   title: "Car & Vehicle Rental | Desaka",

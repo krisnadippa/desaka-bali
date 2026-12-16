@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TourPackage } from "@/lib/admin-data";
 import DestinasiDetailClient from "./page-client";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function DestinasiDetailPage({
   params,

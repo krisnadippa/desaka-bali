@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import DestinasiClient from "./page-client";
 import type { TourPackage } from "@/lib/admin-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata = {
   title: "Destinations & Travel Packages | Desaka",
