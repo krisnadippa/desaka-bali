@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminTopbar from "@/components/admin/AdminTopbar";
 import AdminMobileBottomNav from "@/components/admin/AdminMobileBottomNav";
@@ -15,11 +15,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="min-h-screen bg-white flex print:bg-white print:block print:min-h-0">
       {/* Sidebar */}
       <div className="print:hidden">
-        <AdminSidebar
-          isOpen={sidebarOpen}
-          mobileOpen={mobileSidebarOpen}
-          onMobileClose={() => setMobileSidebarOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <AdminSidebar
+            isOpen={sidebarOpen}
+            mobileOpen={mobileSidebarOpen}
+            onMobileClose={() => setMobileSidebarOpen(false)}
+          />
+        </Suspense>
       </div>
 
       {/* Mobile overlay */}
