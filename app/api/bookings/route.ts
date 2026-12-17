@@ -1,0 +1,353 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
+import prisma, { isDatabaseEnabled } from "@/lib/prisma";
+import { isRangeAvailableWithTime } from "@/lib/rental-availability";
+import { enrichBookingsWithInvoices } from "@/lib/booking-sync";
+import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
+import {
+  createBooking,
+  deleteBooking,
+  getBookingById,
+  listBookings,
+  updateBooking,
+} from "@/lib/booking-storage";
+
+async function isAdminSession(): Promise<boolean> {
+  if (!isDatabaseEnabled) return true;
+  try {
+    const session = await auth();
+    return Boolean(session?.user);
+  } catch {
+    return false;
+  }
+}
+
+function generateInvoiceNum(): string {
+  const now = new Date();
+  const dateStr = now.toISOString().slice(2, 10).replace(/-/g, "");
+  const seq = String(Math.floor(Math.random() * 900) + 100);
+  return `INV-${dateStr}-${seq}`;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get("status") ?? "All";
+    const search = searchParams.get("search") ?? "";
+
+    const rawList = await listBookings({ status: "All", search });
+    const enriched = await enrichBookingsWithInvoices(rawList);
+    const list =
+      status === "All"
+        ? enriched
+        : enriched.filter((b) => b.status === status);
+    return NextResponse.json({ list, total: list.length });
+  } catch (error) {
+    console.error("GET /api/bookings error:", error);
+    return NextResponse.json(
+      { error: "Gagal mengambil daftar booking" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const customerName = String(body?.customerName || "").trim();
+    const customerPhone = String(body?.customerPhone || "").trim();
+    const deliveryLocation = String(body?.deliveryLocation || "").trim();
+    const mapsUrl = body?.mapsUrl ? String(body.mapsUrl).trim() : null;
+    const vehicleId = String(body?.vehicleId || "").trim();
+    const vehicleName = String(body?.vehicleName || "").trim();
+    const startDate = String(body?.startDate || "").trim();
+    const pickupTime = String(body?.pickupTime || "09:00").trim();
+    const endDate = String(body?.endDate || startDate).trim();
+    const returnTime = String(body?.returnTime || "09:00").trim();
+    const durationDays = Math.max(1, Number(body?.durationDays || 1));
+    const dailyRate = Math.max(0, Number(body?.dailyRate || 0));
+    const totalPrice = Math.max(0, Number(body?.totalPrice ?? dailyRate * durationDays));
+    const serviceMode = body?.serviceMode === "with_driver" ? "with_driver" : "self_drive";
+    const notes = body?.notes ? String(body.notes).trim() : null;
+
+    if (!customerName || !customerPhone || !deliveryLocation || !vehicleName || !startDate) {
+      return NextResponse.json(
+        { error: "Nama, nomor telepon, alamat pengiriman, kendaraan, dan tanggal wajib diisi" },
+        { status: 400 }
+      );
+    }
+
+    // Check checkout-day-free availability across active agreements, approved bookings & invoices
+    const [bookedMap, matchedVehicle] = await Promise.all([
+      getBookedRangesByVehicle(),
+      vehicleId
+        ? prisma.vehicle.findUnique({ where: { id: vehicleId } })
+        : prisma.vehicle.findFirst({ where: { name: vehicleName } }),
+    ]);
+    const totalUnits = Math.max(1, Number((matchedVehicle as any)?.totalUnits || 1));
+    const existingRanges = getRangesForVehicle(bookedMap, vehicleId, vehicleName);
+    if (
+      !isRangeAvailableWithTime(
+        existingRanges,
+        totalUnits,
+        startDate,
+        pickupTime,
+        endDate || startDate,
+        returnTime
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Unit pada tanggal dan jam tersebut masih dipakai penyewa sebelumnya. Silakan pilih jam setelah pengembalian atau tanggal lain.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const booking = await createBooking({
+      customerName,
+      customerPhone,
+      deliveryLocation,
+      mapsUrl,
+      vehicleId,
+      vehicleName,
+      startDate,
+      pickupTime,
+      endDate: endDate || startDate,
+      returnTime,
+      durationDays,
+      dailyRate,
+      totalPrice,
+      serviceMode,
+      notes,
+    });
+
+    revalidatePath("/admin/bookings");
+    return NextResponse.json({ booking });
+  } catch (error) {
+    console.error("POST /api/bookings error:", error);
+    return NextResponse.json(
+      { error: "Gagal menyimpan data booking" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ID booking diperlukan" }, { status: 400 });
+    }
+
+    const existing = await getBookingById(id);
+    if (!existing) {
+      return NextResponse.json({ error: "Booking tidak ditemukan" }, { status: 404 });
+    }
+
+    const body = await request.json();
+    const action = String(body?.action || "");
+
+    if (action === "approve") {
+      let invoiceId = existing.invoiceId || null;
+      let invoiceNumber = existing.invoiceNumber || null;
+
+      if (!invoiceId) {
+        invoiceNumber = existing.bookingCode || generateInvoiceNum();
+        const invStart = new Date(`${existing.startDate}T12:00:00.000Z`);
+        const invEnd = new Date(`${existing.endDate || existing.startDate}T12:00:00.000Z`);
+
+        const createdInv: any = await prisma.invoice.create({
+          data: {
+            invoiceNumber,
+            customerName: existing.customerName,
+            customerPhone: existing.customerPhone,
+            customerEmail: null,
+            invoiceDate: Number.isNaN(invStart.getTime()) ? new Date() : invStart,
+            dueDate: Number.isNaN(invEnd.getTime()) ? new Date() : invEnd,
+            status: "Pending",
+            paymentMethod: "Bank Transfer",
+            currency: "IDR",
+            paymentType: "Full",
+            dpAmount: 0,
+            remainingAmount: 0,
+            paidFull: false,
+            notes: `Tanggal Sewa: ${existing.startDate} (${existing.pickupTime}) • Tanggal Kembali: ${existing.endDate} (${existing.returnTime}) • Alamat Pengiriman: ${existing.deliveryLocation}${existing.notes ? ` • Catatan: ${existing.notes}` : ""}`,
+            subtotal: existing.totalPrice,
+            discount: 0,
+            tax: 0,
+            grandTotal: existing.totalPrice,
+            totalExpense: 0,
+            netProfit: 0,
+            items: {
+              create: [
+                {
+                  type: "Kendaraan",
+                  name: existing.vehicleName,
+                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]`,
+                  quantity: existing.durationDays,
+                  price: existing.dailyRate,
+                  subtotal: existing.totalPrice,
+                },
+              ],
+            },
+          },
+        });
+        invoiceId = createdInv?.id || null;
+      }
+
+      const updated = await updateBooking(id, {
+        status: "Approved",
+        invoiceId,
+        invoiceNumber,
+      });
+
+      revalidatePath("/admin/bookings");
+      revalidatePath("/admin/invoice/list");
+      revalidatePath("/admin/agreement");
+      if (existing.vehicleId) {
+        revalidatePath(`/kendaraan/${existing.vehicleId}`);
+      }
+
+      return NextResponse.json({ booking: updated });
+    }
+
+    if (action === "reject") {
+      const updated = await updateBooking(id, { status: "Rejected" });
+      revalidatePath("/admin/bookings");
+      if (existing.vehicleId) {
+        revalidatePath(`/kendaraan/${existing.vehicleId}`);
+      }
+      return NextResponse.json({ booking: updated });
+    }
+
+    return NextResponse.json({ error: "Aksi tidak valid" }, { status: 400 });
+  } catch (error) {
+    console.error("PATCH /api/bookings error:", error);
+    return NextResponse.json(
+      { error: "Gagal memperbarui status booking" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ID booking diperlukan" }, { status: 400 });
+    }
+
+    const existing = await getBookingById(id);
+    if (!existing) {
+      return NextResponse.json({ error: "Booking tidak ditemukan" }, { status: 404 });
+    }
+
+    const body = await request.json();
+    const customerName = String(body?.customerName ?? existing.customerName).trim();
+    const customerPhone = String(body?.customerPhone ?? existing.customerPhone).trim();
+    const deliveryLocation = String(body?.deliveryLocation ?? existing.deliveryLocation).trim();
+    const mapsUrl = body?.mapsUrl !== undefined ? (body.mapsUrl ? String(body.mapsUrl).trim() : null) : existing.mapsUrl;
+    const vehicleId = String(body?.vehicleId ?? existing.vehicleId).trim();
+    const vehicleName = String(body?.vehicleName ?? existing.vehicleName).trim();
+    const startDate = String(body?.startDate ?? existing.startDate).trim();
+    const pickupTime = String(body?.pickupTime ?? existing.pickupTime).trim();
+    const endDate = String(body?.endDate ?? existing.endDate).trim();
+    const returnTime = String(body?.returnTime ?? existing.returnTime).trim();
+    const durationDays = Math.max(1, Number(body?.durationDays ?? existing.durationDays ?? 1));
+    const dailyRate = Math.max(0, Number(body?.dailyRate ?? existing.dailyRate ?? 0));
+    const totalPrice = Math.max(0, Number(body?.totalPrice ?? dailyRate * durationDays));
+    const serviceMode =
+      body?.serviceMode !== undefined
+        ? body.serviceMode === "with_driver"
+          ? "with_driver"
+          : "self_drive"
+        : existing.serviceMode;
+    const notes = body?.notes !== undefined ? (body.notes ? String(body.notes).trim() : null) : existing.notes;
+
+    const updated = await updateBooking(id, {
+      customerName,
+      customerPhone,
+      deliveryLocation,
+      mapsUrl,
+      vehicleId,
+      vehicleName,
+      startDate,
+      pickupTime,
+      endDate: endDate || startDate,
+      returnTime,
+      durationDays,
+      dailyRate,
+      totalPrice,
+      serviceMode,
+      notes,
+    });
+
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/kendaraan");
+    if (vehicleId) {
+      revalidatePath(`/kendaraan/${vehicleId}`);
+    }
+
+    return NextResponse.json({ booking: updated });
+  } catch (error) {
+    console.error("PUT /api/bookings error:", error);
+    return NextResponse.json(
+      { error: "Gagal memperbarui data booking" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const isAdmin = await isAdminSession();
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ID booking diperlukan" }, { status: 400 });
+    }
+
+    const existing = await getBookingById(id);
+    const deleted = await deleteBooking(id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Booking tidak ditemukan" }, { status: 404 });
+    }
+
+    revalidatePath("/admin/bookings");
+    if (existing?.vehicleId) {
+      revalidatePath(`/kendaraan/${existing.vehicleId}`);
+    }
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("DELETE /api/bookings error:", error);
+    return NextResponse.json(
+      { error: "Gagal menghapus booking" },
+      { status: 500 }
+    );
+  }
+}

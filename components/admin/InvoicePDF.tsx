@@ -339,7 +339,7 @@ export default function InvoicePDF({ invoice, showExpense = false }: InvoicePDFP
             <Text style={[styles.th, styles.tableColTotal]}>Total</Text>
           </View>
           {invoice.items.map((item, i) => (
-            <View key={item.id} style={[styles.tableRow, i % 2 !== 0 ? { backgroundColor: '#f8fafc' } : {}]}>
+            <View key={item.id || `${item.name}-${i}`} style={[styles.tableRow, i % 2 !== 0 ? { backgroundColor: '#f8fafc' } : {}]}>
               <View style={styles.tableColDesc}>
                 <Text style={styles.tdDescName}>{item.name}</Text>
                 {item.description && <Text style={styles.tdDescNotes}>{item.description}</Text>}

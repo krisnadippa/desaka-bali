@@ -40,6 +40,22 @@ function createMockStore(): Record<string, any[]> {
           '$2b$10$9O5I3uHnFobSeL.Uq23agOoak0rQ7ixRWNJPuW4YLP9BpMRCqI/vW',
         role: 'admin',
       },
+      {
+        id: 'local-superadmin-1',
+        email: 'superadmin@gmail.com',
+        name: 'Super Admin Desaka',
+        password:
+          '$2b$10$9O5I3uHnFobSeL.Uq23agOoak0rQ7ixRWNJPuW4YLP9BpMRCqI/vW',
+        role: 'superadmin',
+      },
+      {
+        id: 'local-runner-1',
+        email: 'runner@gmail.com',
+        name: 'Runner Desaka',
+        password:
+          '$2b$10$9O5I3uHnFobSeL.Uq23agOoak0rQ7ixRWNJPuW4YLP9BpMRCqI/vW',
+        role: 'runner',
+      },
     ],
     vehicle: [...dummyVehicles],
     wifi: [...dummyWifis],
@@ -64,8 +80,24 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
   };
 
   return {
-    async findMany(args?: { where?: Record<string, any>; take?: number }) {
+    async findMany(args?: {
+      where?: Record<string, any>;
+      take?: number;
+      orderBy?: Record<string, 'asc' | 'desc'>;
+    }) {
       let rows = getItems().filter((item) => matchesWhere(item, args?.where));
+      if (args?.orderBy) {
+        const [field, dir] = Object.entries(args.orderBy)[0] || [];
+        if (field) {
+          rows = [...rows].sort((a, b) => {
+            const va = a[field] ? new Date(a[field]).getTime() || String(a[field]) : 0;
+            const vb = b[field] ? new Date(b[field]).getTime() || String(b[field]) : 0;
+            if (va < vb) return dir === 'desc' ? 1 : -1;
+            if (va > vb) return dir === 'desc' ? -1 : 1;
+            return 0;
+          });
+        }
+      }
       if (typeof args?.take === 'number') {
         rows = rows.slice(0, args.take);
       }
@@ -86,8 +118,14 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
       if (normalizedData.items && Array.isArray(normalizedData.items.create)) {
         normalizedData.items = normalizedData.items.create;
       }
-      const record = { id: normalizedData.id ?? `local-${Date.now()}`, ...normalizedData };
-      items.push(record);
+      const nowIso = new Date().toISOString();
+      const record = {
+        id: normalizedData.id ?? `local-${Date.now()}`,
+        createdAt: normalizedData.createdAt ?? nowIso,
+        updatedAt: normalizedData.updatedAt ?? nowIso,
+        ...normalizedData,
+      };
+      items.unshift(record);
       return record;
     },
     async update(args: { where: Record<string, any>; data: Record<string, any> }) {
@@ -135,10 +173,18 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
 }
 
 function createMockPrismaClient(): PrismaClient {
+  const defaults = createMockStore();
   if (!globalForPrisma.mockStore) {
-    globalForPrisma.mockStore = createMockStore();
-  } else if (!globalForPrisma.mockStore.user?.length) {
-    globalForPrisma.mockStore.user = createMockStore().user;
+    globalForPrisma.mockStore = defaults;
+  } else {
+    const existingUsers = globalForPrisma.mockStore.user ?? [];
+    const existingEmails = new Set(existingUsers.map((u: any) => u.email));
+    for (const defUser of defaults.user) {
+      if (!existingEmails.has(defUser.email)) {
+        existingUsers.push(defUser);
+      }
+    }
+    globalForPrisma.mockStore.user = existingUsers;
   }
   const store = globalForPrisma.mockStore;
 

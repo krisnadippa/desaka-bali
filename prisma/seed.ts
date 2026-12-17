@@ -13,6 +13,7 @@ async function main() {
     update: {
       name: "Admin Desaka",
       password: hashedPassword,
+      role: "admin",
     },
     create: {
       email,
@@ -22,7 +23,39 @@ async function main() {
     },
   });
 
-  console.log("Admin user created/updated:", admin.email);
+  const superAdminEmail = "superadmin@gmail.com";
+  const superAdmin = await prisma.user.upsert({
+    where: { email: superAdminEmail },
+    update: {
+      name: "Super Admin Desaka",
+      password: hashedPassword,
+      role: "superadmin",
+    },
+    create: {
+      email: superAdminEmail,
+      name: "Super Admin Desaka",
+      password: hashedPassword,
+      role: "superadmin",
+    },
+  });
+
+  const runnerEmail = "runner@gmail.com";
+  const runner = await prisma.user.upsert({
+    where: { email: runnerEmail },
+    update: {
+      name: "Runner Desaka",
+      password: hashedPassword,
+      role: "runner",
+    },
+    create: {
+      email: runnerEmail,
+      name: "Runner Desaka",
+      password: hashedPassword,
+      role: "runner",
+    },
+  });
+
+  console.log("Users created/updated:", admin.email, superAdmin.email, runner.email);
 }
 
 main()

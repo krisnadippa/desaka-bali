@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { listBookings } from "@/lib/booking-storage";
+import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { RentalFormData } from "@/lib/rental-agreement";
 import {
   createContract,
@@ -58,11 +60,45 @@ export async function GET(request: NextRequest) {
       if (!inv) {
         return NextResponse.json({ error: "Invoice tidak ditemukan" }, { status: 404 });
       }
+      const { list: existingContracts } = await listContracts({ all: true });
+      const existingContract = existingContracts.find(
+        (c) =>
+          (c.data.invoiceId && c.data.invoiceId === inv.id) ||
+          (inv.invoiceNumber && c.data.invoiceNumber === inv.invoiceNumber)
+      );
+      if (existingContract) {
+        return NextResponse.json({
+          existingContract: {
+            id: existingContract.id,
+            data: existingContract.data,
+          },
+        });
+      }
       const items = Array.isArray(inv.items) ? inv.items : [];
+      const deliveryFee = items
+        .filter((it: any) => it.type === "Ongkir" || it.itemType === "Ongkir")
+        .reduce(
+          (sum: number, it: any) =>
+            sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
+          0
+        );
       const vehicleItem =
         items.find((it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan") ||
         items[0] ||
         null;
+      const allBookings = await listBookings();
+      const linkedBooking = allBookings.find(
+        (b) => b.invoiceId === inv.id || b.invoiceNumber === inv.invoiceNumber
+      );
+      const startStr =
+        inv.invoiceDate instanceof Date
+          ? inv.invoiceDate.toISOString().split("T")[0]
+          : String(inv.invoiceDate || "").split("T")[0];
+      const dueStr =
+        inv.dueDate instanceof Date
+          ? inv.dueDate.toISOString().split("T")[0]
+          : String(inv.dueDate || "").split("T")[0];
+
       return NextResponse.json({
         invoice: {
           id: inv.id,
@@ -70,25 +106,27 @@ export async function GET(request: NextRequest) {
           customerName: inv.customerName || "",
           customerPhone: inv.customerPhone || "",
           customerEmail: inv.customerEmail || "",
-          invoiceDate:
-            inv.invoiceDate instanceof Date
-              ? inv.invoiceDate.toISOString().split("T")[0]
-              : String(inv.invoiceDate || "").split("T")[0],
-          dueDate:
-            inv.dueDate instanceof Date
-              ? inv.dueDate.toISOString().split("T")[0]
-              : String(inv.dueDate || "").split("T")[0],
+          address: linkedBooking?.deliveryLocation || "",
+          deliveryLocation: linkedBooking?.deliveryLocation || "",
+          mapsUrl: linkedBooking?.mapsUrl || "",
+          startTime: linkedBooking?.pickupTime || "",
+          endTime: linkedBooking?.returnTime || "",
+          endDate: linkedBooking?.endDate || (dueStr > startStr ? dueStr : ""),
+          invoiceDate: linkedBooking?.startDate || startStr,
+          dueDate: linkedBooking?.endDate || dueStr,
           status: inv.status || "Pending",
           paymentType: inv.paymentType || "Full",
           dpAmount: Number(inv.dpAmount || 0),
           paidFull: Boolean(inv.paidFull),
           paidRemainingAmount: Number(inv.paidRemainingAmount || 0),
           discount: Number(inv.discount || 0),
+          deliveryFee,
           grandTotal: Number(inv.grandTotal || 0),
           vehicleItem: vehicleItem
             ? {
                 name: vehicleItem.name || vehicleItem.itemName || "",
                 description: vehicleItem.description || "",
+                policeNumber: extractPlateFromDescription(vehicleItem.description),
                 quantity: Number(vehicleItem.quantity || 1),
                 price: Number(vehicleItem.price || 0),
                 subtotal: Number(vehicleItem.subtotal || 0),
@@ -100,12 +138,13 @@ export async function GET(request: NextRequest) {
 
     const pending = searchParams.get("pending") === "true";
     if (pending) {
-      const [invoices, contractsRes] = await Promise.all([
+      const [invoices, contractsRes, allBookings] = await Promise.all([
         prisma.invoice.findMany({
           include: { items: true },
           orderBy: { createdAt: "desc" },
         }),
         listContracts({ all: true }),
+        listBookings(),
       ]);
 
       const processedInvoiceIds = new Set(
@@ -118,47 +157,80 @@ export async function GET(request: NextRequest) {
       const pendingList = (invoices as any[])
         .map((inv) => {
           const items = Array.isArray(inv.items) ? inv.items : [];
-          const vehicleItem = items.find(
+          const deliveryFee = items
+        .filter((it: any) => it.type === "Ongkir" || it.itemType === "Ongkir")
+        .reduce(
+          (sum: number, it: any) =>
+            sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
+          0
+        );
+      const vehicleItem = items.find(
             (it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan"
           );
           return { inv, vehicleItem };
         })
         .filter(({ inv, vehicleItem }) => {
           if (!vehicleItem) return false;
+          if (extractDriverModeFromDescription(vehicleItem.description) === "with_driver") {
+            return false;
+          }
           if (String(inv.status).toLowerCase() === "cancelled") return false;
           if (processedInvoiceIds.has(inv.id)) return false;
           if (processedInvoiceNumbers.has(inv.invoiceNumber)) return false;
           return true;
         })
-        .map(({ inv, vehicleItem }) => ({
-          id: inv.id,
-          invoiceNumber: inv.invoiceNumber,
-          customerName: inv.customerName || "",
-          customerPhone: inv.customerPhone || "",
-          customerEmail: inv.customerEmail || "",
-          invoiceDate:
+        .map(({ inv, vehicleItem }) => {
+          const items = Array.isArray(inv.items) ? inv.items : [];
+          const deliveryFee = items
+            .filter((it: any) => it.type === "Ongkir" || it.itemType === "Ongkir")
+            .reduce(
+              (sum: number, it: any) =>
+                sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
+              0
+            );
+          const linkedBooking = allBookings.find(
+            (b) => b.invoiceId === inv.id || b.invoiceNumber === inv.invoiceNumber
+          );
+          const startStr =
             inv.invoiceDate instanceof Date
               ? inv.invoiceDate.toISOString().split("T")[0]
-              : String(inv.invoiceDate || "").split("T")[0],
-          dueDate:
+              : String(inv.invoiceDate || "").split("T")[0];
+          const dueStr =
             inv.dueDate instanceof Date
               ? inv.dueDate.toISOString().split("T")[0]
-              : String(inv.dueDate || "").split("T")[0],
-          status: inv.status || "Pending",
-          paymentType: inv.paymentType || "Full",
-          dpAmount: Number(inv.dpAmount || 0),
-          paidFull: Boolean(inv.paidFull),
-          paidRemainingAmount: Number(inv.paidRemainingAmount || 0),
-          discount: Number(inv.discount || 0),
-          grandTotal: Number(inv.grandTotal || 0),
-          vehicleItem: {
-            name: vehicleItem.name || vehicleItem.itemName || "",
-            description: vehicleItem.description || "",
-            quantity: Number(vehicleItem.quantity || 1),
-            price: Number(vehicleItem.price || 0),
-            subtotal: Number(vehicleItem.subtotal || 0),
-          },
-        }));
+              : String(inv.dueDate || "").split("T")[0];
+          return {
+            id: inv.id,
+            invoiceNumber: inv.invoiceNumber,
+            customerName: inv.customerName || "",
+            customerPhone: inv.customerPhone || "",
+            customerEmail: inv.customerEmail || "",
+            address: linkedBooking?.deliveryLocation || "",
+            deliveryLocation: linkedBooking?.deliveryLocation || "",
+            mapsUrl: linkedBooking?.mapsUrl || "",
+            startTime: linkedBooking?.pickupTime || "",
+            endTime: linkedBooking?.returnTime || "",
+            endDate: linkedBooking?.endDate || (dueStr > startStr ? dueStr : ""),
+            invoiceDate: linkedBooking?.startDate || startStr,
+            dueDate: linkedBooking?.endDate || dueStr,
+            status: inv.status || "Pending",
+            paymentType: inv.paymentType || "Full",
+            dpAmount: Number(inv.dpAmount || 0),
+            paidFull: Boolean(inv.paidFull),
+            paidRemainingAmount: Number(inv.paidRemainingAmount || 0),
+            discount: Number(inv.discount || 0),
+            deliveryFee,
+            grandTotal: Number(inv.grandTotal || 0),
+            vehicleItem: {
+              name: vehicleItem.name || vehicleItem.itemName || "",
+              description: vehicleItem.description || "",
+              policeNumber: extractPlateFromDescription(vehicleItem.description),
+              quantity: Number(vehicleItem.quantity || 1),
+              price: Number(vehicleItem.price || 0),
+              subtotal: Number(vehicleItem.subtotal || 0),
+            },
+          };
+        });
 
       return NextResponse.json({
         list: pendingList,
@@ -187,6 +259,7 @@ export async function POST(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const body = await request.json();
+    const customerSignOnly = Boolean(body?.customerSignOnly);
     const incomingData = (body?.data ?? body) as Partial<RentalFormData>;
     const isAdmin = await isAdminSession();
 
@@ -212,6 +285,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (customerSignOnly || !isAdmin) {
+      // Customer-side signature only: read-only review, only signatureRenter can be updated
+      const nextSignature =
+        typeof incomingData.signatureRenter === "string"
+          ? incomingData.signatureRenter
+          : existing.data.signatureRenter;
+
+      if (!nextSignature) {
+        return NextResponse.json(
+          { error: "Tanda tangan penyewa wajib diisi" },
+          { status: 400 }
+        );
+      }
+
+      const sanitized: RentalFormData = {
+        ...existing.data,
+        signatureRenter: nextSignature,
+      };
+      const updated = await updateContract(id, sanitized);
+      return NextResponse.json({
+        id: updated!.id,
+        data: updated!.data,
+        createdAt: updated!.createdAt,
+      });
+    }
+
     if (isAdmin) {
       const merged: RentalFormData = {
         ...existing.data,
@@ -220,7 +319,7 @@ export async function POST(request: NextRequest) {
           ? incomingData.ktpPhotos.slice(0, 2)
           : existing.data.ktpPhotos,
         carPhotos: Array.isArray(incomingData.carPhotos)
-          ? incomingData.carPhotos.slice(0, 2)
+          ? incomingData.carPhotos.slice(0, 5)
           : existing.data.carPhotos,
       };
       const updated = await updateContract(id, merged);
@@ -247,7 +346,7 @@ export async function POST(request: NextRequest) {
         ? incomingData.ktpPhotos.slice(0, 2)
         : existing.data.ktpPhotos,
       carPhotos: Array.isArray(incomingData.carPhotos)
-        ? incomingData.carPhotos.slice(0, 2)
+        ? incomingData.carPhotos.slice(0, 5)
         : existing.data.carPhotos,
       damageMarkers: Array.isArray(incomingData.damageMarkers)
         ? incomingData.damageMarkers

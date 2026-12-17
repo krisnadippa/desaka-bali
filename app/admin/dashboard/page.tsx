@@ -14,6 +14,7 @@ import {
   computeDashboardStats,
   formatRupiah,
   formatDate,
+  getInvoiceCollectedRevenue,
 } from "@/lib/admin-data";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -49,12 +50,15 @@ export default async function AdminDashboardPage() {
       return date.getFullYear() === currentYear && date.getMonth() === index;
     });
 
-    const paidInvoices = monthlyInvoices.filter((inv) =>
-      ["PAID", "Paid", "Lunas"].includes(inv.status)
+    const revenueInvoices = monthlyInvoices.filter(
+      (inv) => getInvoiceCollectedRevenue(inv) > 0
     );
 
-    const revenue = paidInvoices.reduce((sum, inv) => sum + inv.grandTotal, 0);
-    const expense = paidInvoices.reduce((sum, inv) => sum + inv.totalExpense, 0);
+    const revenue = revenueInvoices.reduce(
+      (sum, inv) => sum + getInvoiceCollectedRevenue(inv),
+      0
+    );
+    const expense = revenueInvoices.reduce((sum, inv) => sum + inv.totalExpense, 0);
 
     return {
       month,

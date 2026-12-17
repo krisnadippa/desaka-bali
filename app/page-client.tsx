@@ -527,7 +527,7 @@ export default function PageClient({
               </span>
 
               <h1 className="font-[family-name:var(--font-plus-jakarta)] text-[32px] leading-[38px] tracking-[-0.5px] md:text-[56px] md:leading-[62px] md:tracking-[-1px] font-extrabold text-[#1C1917] text-balance">
-                Your Journey,
+                Your Trip,
                 <br />
                 Our <span className="text-[#EA580C]">Passion</span>
               </h1>

@@ -44,15 +44,22 @@ export default function DestinasiDetailClient({ pkg }: { pkg: TourPackage }) {
 
   const handleWhatsAppBooking = () => {
     const lines = [
-      `Halo Desaka, saya tertarik memesan paket wisata:`,
+      `Halo Admin *Desaka Bali*,`,
+      `Saya tertarik memesan paket wisata berikut:`,
+      ``,
+      `*Detail Paket Wisata*`,
       `• Paket: ${pkg.name}`,
       `• Lokasi: ${pkg.location}`,
       `• Durasi: ${pkg.duration}`,
-      `• Harga: ${formatRupiah(finalPrice)} / pax`,
       bookingDate ? `• Tanggal Keberangkatan: ${bookingDate}` : null,
       `• Jumlah Peserta: ${bookingGuests} orang`,
+      ``,
+      `*Estimasi Biaya*`,
+      `• Harga / pax: ${formatRupiah(finalPrice)}`,
       `• Estimasi Total: ${formatRupiah(estimatedTotal)}`,
-    ].filter(Boolean);
+      ``,
+      `Mohon informasi ketersediaan & langkah selanjutnya. Terima kasih!`,
+    ].filter((line) => line !== null);
 
     window.open(
       `https://wa.me/6281339711438?text=${encodeURIComponent(lines.join("\n"))}`,

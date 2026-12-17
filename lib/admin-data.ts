@@ -206,15 +206,40 @@ export const dummyCustomers: Customer[] = [];
 // Stats helpers
 // ============================================================
 
+export function getInvoiceCollectedRevenue(inv: {
+  status?: string | null;
+  paidFull?: boolean | null;
+  dpAmount?: number | null;
+  paidRemainingAmount?: number | null;
+  grandTotal?: number | null;
+}): number {
+  const statusLower = String(inv.status || "").toLowerCase();
+  if (Boolean(inv.paidFull) || statusLower === "paid" || statusLower === "lunas") {
+    return Number(inv.grandTotal || 0);
+  }
+  const dpPaid = (Number(inv.dpAmount) || 0) + (Number(inv.paidRemainingAmount) || 0);
+  if (dpPaid > 0) {
+    return dpPaid;
+  }
+  return 0;
+}
+
 export function computeDashboardStats(invoices: Invoice[]) {
-  const paid = invoices.filter((i) => 
+  const paid = invoices.filter((i) =>
     ["PAID", "Paid", "Lunas"].includes(i.status)
   );
-  const pending = invoices.filter((i) => 
+  const pending = invoices.filter((i) =>
     ["PENDING", "Pending", "DP", "DRAFT", "Draft"].includes(i.status)
   );
-  const totalRevenue = paid.reduce((s, i) => s + i.grandTotal, 0);
-  const totalExpense = paid.reduce((s, i) => s + i.totalExpense, 0);
+  const revenueInvoices = invoices.filter((i) => getInvoiceCollectedRevenue(i) > 0);
+  const totalRevenue = revenueInvoices.reduce(
+    (s, i) => s + getInvoiceCollectedRevenue(i),
+    0
+  );
+  const totalExpense = revenueInvoices.reduce(
+    (s, i) => s + (Number(i.totalExpense) || 0),
+    0
+  );
   const netProfit = totalRevenue - totalExpense;
 
   return {

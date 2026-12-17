@@ -1,24 +1,125 @@
 "use client";
 
-import { useState } from "react";
-import { Menu, Search, Bell, Moon, Sun, ChevronDown, User, LogOut, Settings } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Bell,
+  CalendarCheck,
+  CheckCircle2,
+  Menu,
+  Moon,
+  RefreshCw,
+  Sun,
+} from "lucide-react";
 
 interface TopbarProps {
   onToggleSidebar: () => void;
   onToggleMobileSidebar: () => void;
+  userName?: string;
+  userRole?: string;
 }
 
-export default function AdminTopbar({ onToggleSidebar, onToggleMobileSidebar }: TopbarProps) {
+interface PendingBookingNotif {
+  id: string;
+  bookingCode: string;
+  customerName: string;
+  vehicleName: string;
+  startDate: string;
+  pickupTime: string;
+}
+
+interface OverdueReturnNotif {
+  id: string;
+  invoiceNumber: string;
+  renterName: string;
+  vehicleName: string;
+  endDate: string;
+  endTime: string;
+  phone: string;
+}
+
+export default function AdminTopbar({
+  onToggleSidebar,
+  onToggleMobileSidebar,
+  userName,
+  userRole,
+}: TopbarProps) {
+  const isSuperAdmin =
+    (userRole || "").toLowerCase() === "superadmin" ||
+    (userRole || "").toLowerCase() === "super_admin";
+  const isRunner = (userRole || "").toLowerCase() === "runner";
+  const displayName =
+    userName || (isSuperAdmin ? "Super Admin Desaka" : isRunner ? "Runner Desaka" : "Admin Desaka");
+  const displayRole = isSuperAdmin ? "Super Admin" : isRunner ? "Runner" : "Admin";
+  const avatarLetter = displayName.trim().charAt(0).toUpperCase() || "D";
+  const pathname = usePathname();
   const [darkMode, setDarkMode] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const [pendingBookings, setPendingBookings] = useState<PendingBookingNotif[]>([]);
+  const [overdueReturns, setOverdueReturns] = useState<OverdueReturnNotif[]>([]);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const totalCount = pendingBookings.length + overdueReturns.length;
+
+  const fetchNotifications = useCallback(async () => {
+    setLoadingNotifs(true);
+    try {
+      const res = await fetch("/api/admin/notifications");
+      if (!res.ok) return;
+      const json = await res.json();
+      setPendingBookings(isRunner ? [] : (json.pendingBookings ?? []));
+      setOverdueReturns(json.overdueReturns ?? []);
+    } catch {
+      // silent
+    } finally {
+      setLoadingNotifs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications, pathname]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNotifOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, []);
+
+  const handleMarkReturned = async (contractId: string) => {
+    try {
+      const res = await fetch(
+        `/api/admin/notifications?contractId=${encodeURIComponent(contractId)}`,
+        { method: "PATCH" }
+      );
+      if (res.ok) {
+        setOverdueReturns((prev) => prev.filter((item) => item.id !== contractId));
+      }
+    } catch {
+      // silent
+    }
+  };
 
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center gap-4">
       {/* Toggle sidebar (desktop) */}
       <button
         onClick={onToggleSidebar}
-        className="hidden lg:flex p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
+        className="hidden lg:flex p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
         aria-label="Toggle sidebar"
       >
         <Menu size={20} />
@@ -27,7 +128,7 @@ export default function AdminTopbar({ onToggleSidebar, onToggleMobileSidebar }: 
       {/* Toggle sidebar (mobile) */}
       <button
         onClick={onToggleMobileSidebar}
-        className="flex lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
+        className="flex lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
         aria-label="Open menu"
       >
         <Menu size={20} />
@@ -36,23 +137,141 @@ export default function AdminTopbar({ onToggleSidebar, onToggleMobileSidebar }: 
       <div className="flex-1" />
 
       <div className="ml-auto flex items-center gap-2">
+        {/* Notifications Bell */}
+        <div ref={dropdownRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !notifOpen;
+              setNotifOpen(next);
+              if (next) fetchNotifications();
+            }}
+            className="relative p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
+            aria-label="Notifikasi"
+          >
+            <Bell size={18} />
+            {totalCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-bold flex items-center justify-center leading-none shadow-sm">
+                {totalCount > 99 ? "99+" : totalCount}
+              </span>
+            )}
+          </button>
+
+          {notifOpen && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-[13.5px] font-bold text-slate-800">
+                    Notifikasi
+                  </span>
+                  {totalCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-[#C2410C] text-[11px] font-bold">
+                      {totalCount} perlu tindakan
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchNotifications}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                  title="Muat ulang"
+                >
+                  <RefreshCw
+                    size={14}
+                    className={loadingNotifs ? "animate-spin" : ""}
+                  />
+                </button>
+              </div>
+
+              <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+                {totalCount === 0 ? (
+                  <div className="p-6 text-center text-[12.5px] text-slate-400">
+                    Semua aman! Tidak ada booking menunggu ACC atau keterlambatan pengembalian.
+                  </div>
+                ) : (
+                  <>
+                    {/* Pending Bookings */}
+                    {pendingBookings.map((b) => (
+                      <Link
+                        key={`bk-${b.id}`}
+                        href="/admin/bookings"
+                        onClick={() => setNotifOpen(false)}
+                        className="flex items-start gap-3 px-4 py-3 hover:bg-orange-50/50 transition-colors"
+                      >
+                        <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                          <CalendarCheck size={15} />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12.5px] font-semibold text-slate-800 truncate">
+                            Booking Masuk: {b.customerName}
+                          </p>
+                          <p className="text-[11.5px] text-slate-500 truncate">
+                            {b.vehicleName} • {b.startDate} ({b.pickupTime})
+                          </p>
+                          <span className="inline-block mt-1 text-[10.5px] font-semibold text-[#C2410C]">
+                            Klik untuk ACC / Tindak Lanjuti →
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
+
+                    {/* Overdue Vehicle Returns */}
+                    {overdueReturns.map((ov) => (
+                      <div
+                        key={`ov-${ov.id}`}
+                        className="flex items-start gap-3 px-4 py-3 bg-rose-50/30 hover:bg-rose-50/60 transition-colors"
+                      >
+                        <span className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <AlertTriangle size={15} />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <Link
+                            href={`/admin/agreement?edit=${encodeURIComponent(ov.id)}`}
+                            onClick={() => setNotifOpen(false)}
+                            className="block"
+                          >
+                            <p className="text-[12.5px] font-semibold text-rose-700 truncate">
+                              Terlambat Kembali: {ov.renterName}
+                            </p>
+                            <p className="text-[11.5px] text-slate-600 truncate">
+                              {ov.vehicleName} • Jatuh tempo {ov.endDate} ({ov.endTime})
+                            </p>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkReturned(ov.id)}
+                            className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            <CheckCircle2 size={12} />
+                            Sudah Kembali
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Dark mode toggle */}
         <button
           onClick={() => setDarkMode((v) => !v)}
-          className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
+          className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
           aria-label="Toggle dark mode"
         >
           {darkMode ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
-        {/* Profile (Static) */}
+        {/* Profile */}
         <div className="flex items-center gap-2.5 pl-1 pr-2 py-1">
           <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-700 font-semibold text-sm">
-            D
+            {avatarLetter}
           </div>
           <div className="hidden md:block text-left">
-            <p className="text-[13px] font-medium text-slate-700 leading-tight">Admin Desaka</p>
-            <p className="text-[11px] text-slate-400 leading-tight">Administrator</p>
+            <p className="text-[13px] font-medium text-slate-700 leading-tight">{displayName}</p>
+            <p className="text-[11px] text-slate-400 leading-tight">{displayRole}</p>
           </div>
         </div>
       </div>

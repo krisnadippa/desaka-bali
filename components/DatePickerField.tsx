@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { isRangeOccupyingDate } from "@/lib/rental-availability";
 
 const MONTH_NAMES = [
   "Januari",
@@ -110,7 +111,7 @@ export default function DatePickerField({
     if (!bookedRanges.length) return false;
     let count = 0;
     for (const r of bookedRanges) {
-      if (r.startDate && r.endDate && r.startDate <= iso && iso <= r.endDate) {
+      if (isRangeOccupyingDate(r, iso)) {
         count += 1;
       }
     }

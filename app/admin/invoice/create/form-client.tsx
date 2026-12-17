@@ -8,6 +8,15 @@ import Modal from "@/components/admin/Modal";
 import StatusModal from "@/components/admin/StatusModal";
 import InvoicePrint from "@/components/admin/InvoicePrint";
 import { InvoiceItem, ItemType, PaymentMethod, PaymentType, Invoice, formatRupiah, formatCurrency } from "@/lib/admin-data";
+import {
+  extractDriverModeFromDescription,
+  extractPlateFromDescription,
+  upsertDriverModeInDescription,
+  upsertPlateInDescription,
+  type VehicleServiceMode,
+} from "@/lib/vehicle-meta";
+import DatePickerField from "@/components/DatePickerField";
+import { type BookedDateRange, getMinRemainingWithTime } from "@/lib/rental-availability";
 import { saveInvoice, getInvoiceById } from "../../actions";
 import { useRouter } from "next/navigation";
 
@@ -58,6 +67,12 @@ export interface CatalogOption {
   name: string;
   description: string;
   price: number;
+  selfDrivePrice?: number;
+  withDriverPrice?: number;
+  plateNumbers?: string[];
+  monthlyPrice?: number;
+  totalUnits?: number;
+  bookedRanges?: BookedDateRange[];
 }
 
 const catalogLabelByType: Partial<Record<ItemType, string>> = {
@@ -100,10 +115,17 @@ export default function InvoiceForm({
   const [dpAmount, setDpAmount] = useState(0);
   const [dpDate, setDpDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [mapsUrl, setMapsUrl] = useState("");
+  const [rentalStartDate, setRentalStartDate] = useState("");
+  const [rentalEndDate, setRentalEndDate] = useState("");
+  const [pickupTime, setPickupTime] = useState("09:00");
+  const [returnTime, setReturnTime] = useState("09:00");
   const [items, setItems] = useState<InvoiceItem[]>([
     { id: generateId(), type: "Paket Tour", name: "", description: "", quantity: 1, price: 0, subtotal: 0 },
   ]);
   const [discount, setDiscount] = useState(0);
+  const [deliveryFee, setDeliveryFee] = useState(0);
   const [tax, setTax] = useState(0);
   const [currency, setCurrency] = useState("IDR");
   const [statusModal, setStatusModal] = useState<{
@@ -119,8 +141,13 @@ export default function InvoiceForm({
 
   useEffect(() => {
     const today = new Date().toISOString().split("T")[0];
+    const tomorrowObj = new Date();
+    tomorrowObj.setDate(tomorrowObj.getDate() + 1);
+    const tomorrow = tomorrowObj.toISOString().split("T")[0];
     setInvoiceDate(today);
     setDpDate(today);
+    setRentalStartDate(today);
+    setRentalEndDate(tomorrow);
 
     if (editId) {
       const loadInvoice = async () => {
@@ -139,11 +166,24 @@ export default function InvoiceForm({
           setDpAmount(inv.dpAmount);
           setDpDate(inv.dpDate ? new Date(inv.dpDate).toISOString().split("T")[0] : today);
           setNotes(inv.notes || "");
+          setDeliveryLocation((inv as any).deliveryLocation || "");
+          setMapsUrl((inv as any).mapsUrl || "");
+          setRentalStartDate((inv as any).rentalStartDate || (inv.invoiceDate ? new Date(inv.invoiceDate).toISOString().split("T")[0] : today));
+          setRentalEndDate((inv as any).rentalEndDate || (inv.dueDate ? new Date(inv.dueDate).toISOString().split("T")[0] : tomorrow));
+          setPickupTime((inv as any).pickupTime || "09:00");
+          setReturnTime((inv as any).returnTime || "09:00");
           if (inv.items && inv.items.length > 0) {
-            setItems(inv.items.map((it: any) => ({
-              ...it,
-              subtotal: it.quantity * it.price
-            })));
+            const ongkirTotal = inv.items
+              .filter((it: any) => it.type === "Ongkir")
+              .reduce((sum: number, it: any) => sum + (Number(it.subtotal) || Number(it.quantity) * Number(it.price) || 0), 0);
+            const mainItems = inv.items.filter((it: any) => it.type !== "Ongkir");
+            setDeliveryFee(ongkirTotal);
+            if (mainItems.length > 0) {
+              setItems(mainItems.map((it: any) => ({
+                ...it,
+                subtotal: it.quantity * it.price
+              })));
+            }
           }
           setDiscount(inv.discount);
           setTax(inv.tax);
@@ -169,16 +209,29 @@ export default function InvoiceForm({
           setDpAmount(inv.dpAmount || 0);
           setDpDate(today);
           setNotes(inv.notes || "");
+          setDeliveryLocation((inv as any).deliveryLocation || "");
+          setMapsUrl((inv as any).mapsUrl || "");
+          setRentalStartDate((inv as any).rentalStartDate || (inv.invoiceDate ? new Date(inv.invoiceDate).toISOString().split("T")[0] : today));
+          setRentalEndDate((inv as any).rentalEndDate || (inv.dueDate ? new Date(inv.dueDate).toISOString().split("T")[0] : tomorrow));
+          setPickupTime((inv as any).pickupTime || "09:00");
+          setReturnTime((inv as any).returnTime || "09:00");
           if (inv.items && inv.items.length > 0) {
-            setItems(inv.items.map((it: any) => ({
-              id: generateId(),
-              type: it.type || "Paket Tour",
-              name: it.name || "",
-              description: it.description || "",
-              quantity: it.quantity || 1,
-              price: it.price || 0,
-              subtotal: (it.quantity || 1) * (it.price || 0)
-            })));
+            const ongkirTotal = inv.items
+              .filter((it: any) => it.type === "Ongkir")
+              .reduce((sum: number, it: any) => sum + (Number(it.subtotal) || Number(it.quantity) * Number(it.price) || 0), 0);
+            const mainItems = inv.items.filter((it: any) => it.type !== "Ongkir");
+            setDeliveryFee(ongkirTotal);
+            if (mainItems.length > 0) {
+              setItems(mainItems.map((it: any) => ({
+                id: generateId(),
+                type: it.type || "Paket Tour",
+                name: it.name || "",
+                description: it.description || "",
+                quantity: it.quantity || 1,
+                price: it.price || 0,
+                subtotal: (it.quantity || 1) * (it.price || 0)
+              })));
+            }
           }
           setDiscount(inv.discount || 0);
           setTax(inv.tax || 0);
@@ -231,7 +284,42 @@ export default function InvoiceForm({
     );
   };
 
-  const subtotal = items.reduce((sum, i) => sum + i.subtotal, 0);
+  const syncVehicleDaysFromDates = (startStr: string, endStr: string) => {
+    if (!startStr || !endStr || endStr < startStr) return;
+    const s = new Date(`${startStr}T00:00:00`);
+    const e = new Date(`${endStr}T00:00:00`);
+    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return;
+    const days = Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000));
+    setItems((prev) =>
+      prev.map((it) =>
+        it.type === "Kendaraan"
+          ? { ...it, quantity: days, subtotal: days * (it.price || 0) }
+          : it
+      )
+    );
+  };
+
+  const hasVehicleItem = items.some((i) => i.type === "Kendaraan");
+  const firstVehicleItem = items.find((i) => i.type === "Kendaraan");
+  const matchedVehicleOpt = firstVehicleItem
+    ? (catalogByType["Kendaraan"] || []).find((opt) => opt.name === firstVehicleItem.name)
+    : undefined;
+  const activeBookedRanges = matchedVehicleOpt?.bookedRanges || [];
+  const activeTotalUnits = Math.max(1, matchedVehicleOpt?.totalUnits || 1);
+  const remainingUnitsForSchedule =
+    hasVehicleItem && rentalStartDate
+      ? getMinRemainingWithTime(
+          activeBookedRanges,
+          activeTotalUnits,
+          rentalStartDate,
+          pickupTime || "09:00",
+          rentalEndDate || rentalStartDate,
+          returnTime || "09:00"
+        )
+      : activeTotalUnits;
+  const effectiveDeliveryFee = hasVehicleItem || deliveryFee > 0 ? deliveryFee : 0;
+  const itemsSubtotal = items.reduce((sum, i) => sum + i.subtotal, 0);
+  const subtotal = itemsSubtotal + effectiveDeliveryFee;
   const grandTotal = subtotal - discount + tax;
   const remainingAmount = paymentType === "DP" ? Math.max(0, grandTotal - dpAmount) : 0;
 
@@ -245,41 +333,71 @@ export default function InvoiceForm({
     }
   };
 
-  const buildInvoice = (): Invoice => ({
-    id: invoiceId,
-    invoiceNumber,
-    customerName,
-    customerPhone,
-    customerEmail,
-    invoiceDate,
-    dueDate,
-    status: paymentType === "Full" && status === "DP" ? "Pending" : status,
-    paymentMethod,
-    paymentType,
-    dpAmount: paymentType === "DP" ? dpAmount : 0,
-    dpDate: paymentType === "DP" ? dpDate : "",
-    remainingAmount,
-    paidFull: paymentType === "Full" ? status === "Paid" : false,
-    notes,
-    items,
-    subtotal,
-    discount,
-    tax,
-    grandTotal,
-    expenses: [],
-    totalExpense: 0,
-    netProfit: 0,
-    currency,
-  });
+  const buildInvoice = (): Invoice => {
+    const finalItems: InvoiceItem[] =
+      effectiveDeliveryFee > 0
+        ? [
+            ...items,
+            {
+              id: generateId(),
+              type: "Ongkir" as any,
+              name: "Ongkir / Biaya Pengantaran",
+              description: "Biaya antar jemput kendaraan",
+              quantity: 1,
+              price: effectiveDeliveryFee,
+              subtotal: effectiveDeliveryFee,
+            },
+          ]
+        : items;
+
+    return {
+      id: invoiceId,
+      invoiceNumber,
+      customerName,
+      customerPhone,
+      customerEmail,
+      invoiceDate,
+      dueDate,
+      status: paymentType === "Full" && status === "DP" ? "Pending" : status,
+      paymentMethod,
+      paymentType,
+      dpAmount: paymentType === "DP" || dpAmount > 0 ? dpAmount : 0,
+      dpDate: paymentType === "DP" || dpAmount > 0 ? dpDate : "",
+      remainingAmount,
+      paidFull: paymentType === "Full" ? status === "Paid" : false,
+      notes,
+      items: finalItems,
+      subtotal,
+      discount,
+      tax,
+      grandTotal,
+      expenses: [],
+      totalExpense: 0,
+      netProfit: 0,
+      currency,
+    };
+  };
 
   const handleSave = async () => {
     setLoading(true);
     try {
-      const inv = buildInvoice();
+      const inv: any = buildInvoice();
+      if (hasVehicleItem) {
+        inv.deliveryLocation = deliveryLocation.trim();
+        inv.mapsUrl = mapsUrl.trim();
+        inv.rentalStartDate = rentalStartDate || invoiceDate;
+        inv.rentalEndDate = rentalEndDate || dueDate || rentalStartDate || invoiceDate;
+        inv.pickupTime = pickupTime || "09:00";
+        inv.returnTime = returnTime || "09:00";
+      }
       const saved: any = await saveInvoice(inv);
-      const hasVehicleItem = inv.items.some((it) => it.type === "Kendaraan");
+      const needsAgreement = inv.items.some(
+        (it: any) =>
+          it.type === "Kendaraan" &&
+          extractDriverModeFromDescription(it.description) !== "with_driver"
+      );
 
-      if (hasVehicleItem && saved?.id) {
+      if (needsAgreement && saved?.id) {
         setVehiclePromptId(saved.id);
       } else {
         setStatusModal({
@@ -396,7 +514,7 @@ export default function InvoiceForm({
  
               <div className="space-y-4">
                 {items.map((item, index) => (
-                  <div key={item.id} className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50">
+                  <div key={item.id || `${item.name}-${index}`} className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50">
                     <div className="flex items-center justify-between">
                       <span className="text-[12px] font-semibold text-slate-500 uppercase tracking-wide">Item {index + 1}</span>
                       {items.length > 1 && (
@@ -442,6 +560,95 @@ export default function InvoiceForm({
                         <input type="text" value={item.description} onChange={(e) => updateItem(item.id, "description", e.target.value)} placeholder="Short description"
                           className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400" />
                       </div>
+                      {item.type === "Kendaraan" && (() => {
+                        const matchedVeh = (catalogByType["Kendaraan"] || []).find(
+                          (opt) => opt.name === item.name
+                        );
+                        const plates = matchedVeh?.plateNumbers || [];
+                        const monthly = matchedVeh?.monthlyPrice || 0;
+                        const currentPlate = extractPlateFromDescription(item.description);
+                        const currentMode = extractDriverModeFromDescription(item.description);
+                        const handleModeSelect = (mode: VehicleServiceMode) => {
+                          const nextDesc = upsertDriverModeInDescription(item.description, mode);
+                          const nextPrice =
+                            mode === "with_driver" && (matchedVeh?.withDriverPrice || 0) > 0
+                              ? matchedVeh!.withDriverPrice!
+                              : mode === "self_drive" && (matchedVeh?.selfDrivePrice || 0) > 0
+                                ? matchedVeh!.selfDrivePrice!
+                                : item.price;
+                          setItems((prev) =>
+                            prev.map((it) =>
+                              it.id === item.id
+                                ? {
+                                    ...it,
+                                    description: nextDesc,
+                                    price: nextPrice,
+                                    subtotal: it.quantity * nextPrice,
+                                  }
+                                : it
+                            )
+                          );
+                        };
+                        return (
+                          <div className="col-span-2 sm:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                              <label className="block text-[12px] font-medium text-slate-600 mb-1">
+                                Layanan Sewa
+                              </label>
+                              <select
+                                value={currentMode}
+                                onChange={(e) => handleModeSelect(e.target.value as VehicleServiceMode)}
+                                className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+                              >
+                                <option value="self_drive">
+                                  Lepas Kunci
+                                  {matchedVeh?.selfDrivePrice ? ` (${formatRupiah(matchedVeh.selfDrivePrice)})` : ""}
+                                </option>
+                                <option value="with_driver">
+                                  Dengan Driver — Tanpa Agreement
+                                  {matchedVeh?.withDriverPrice ? ` (${formatRupiah(matchedVeh.withDriverPrice)})` : ""}
+                                </option>
+                              </select>
+                            </div>
+                            {plates.length > 0 && (
+                              <div>
+                                <label className="block text-[12px] font-medium text-slate-600 mb-1">
+                                  Pilih Plat Nomor
+                                </label>
+                                <select
+                                  value={currentPlate}
+                                  onChange={(e) =>
+                                    updateItem(
+                                      item.id,
+                                      "description",
+                                      upsertPlateInDescription(item.description, e.target.value)
+                                    )
+                                  }
+                                  className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+                                >
+                                  <option value="">-- Pilih Plat (Opsional) --</option>
+                                  {plates.map((plate) => (
+                                    <option key={plate} value={plate}>
+                                      {plate}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                            {monthly > 0 && (
+                              <div className="flex items-end">
+                                <button
+                                  type="button"
+                                  onClick={() => updateItem(item.id, "price", monthly)}
+                                  className="px-3 py-2 rounded-lg border border-orange-200 bg-orange-50 text-orange-700 text-[12px] font-semibold hover:bg-orange-100 transition-colors"
+                                >
+                                  Pakai Tarif Bulanan ({formatRupiah(monthly)})
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div>
                         <label className="block text-[12.5px] font-medium text-slate-700 mb-1">Qty</label>
                         <input type="number" min={1} value={item.quantity} onChange={(e) => updateItem(item.id, "quantity", Number(e.target.value))}
@@ -461,6 +668,108 @@ export default function InvoiceForm({
                 ))}
               </div>
             </div>
+
+            {hasVehicleItem && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-slate-800">
+                      Detail Pengantaran &amp; Jadwal Sewa Kendaraan
+                    </h2>
+                    <p className="text-[12px] text-slate-500 mt-0.5">
+                      Terintegrasi dengan ketersediaan armada, Booking, Jadwal, dan Agreement.
+                    </p>
+                  </div>
+                  {matchedVehicleOpt && (
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11.5px] font-semibold border ${
+                        remainingUnitsForSchedule > 0
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-rose-50 text-rose-700 border-rose-200"
+                      }`}
+                    >
+                      {remainingUnitsForSchedule > 0
+                        ? `Tersedia (${remainingUnitsForSchedule}/${activeTotalUnits} unit ready)`
+                        : `Unit penuh pada jadwal ini (0/${activeTotalUnits})`}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[12.5px] font-medium text-slate-700 mb-1">
+                      Tanggal Pengambilan
+                    </label>
+                    <DatePickerField
+                      value={rentalStartDate}
+                      onChange={(val) => {
+                        setRentalStartDate(val);
+                        const nextEnd = rentalEndDate && rentalEndDate >= val ? rentalEndDate : val;
+                        if (rentalEndDate && rentalEndDate < val) {
+                          setRentalEndDate(val);
+                        }
+                        syncVehicleDaysFromDates(val, nextEnd);
+                      }}
+                      bookedRanges={activeBookedRanges}
+                      totalUnits={activeTotalUnits}
+                      placeholder="Pilih tanggal ambil"
+                    />
+                  </div>
+                  <Input
+                    label="Jam Pengambilan"
+                    type="time"
+                    value={pickupTime}
+                    onChange={(e) => setPickupTime(e.target.value || "09:00")}
+                    id="invoice-pickup-time"
+                  />
+
+                  <div>
+                    <label className="block text-[12.5px] font-medium text-slate-700 mb-1">
+                      Tanggal Pengembalian
+                    </label>
+                    <DatePickerField
+                      value={rentalEndDate}
+                      min={rentalStartDate || undefined}
+                      onChange={(val) => {
+                        setRentalEndDate(val);
+                        if (rentalStartDate) {
+                          syncVehicleDaysFromDates(rentalStartDate, val);
+                        }
+                      }}
+                      bookedRanges={activeBookedRanges}
+                      totalUnits={activeTotalUnits}
+                      placeholder="Pilih tanggal kembali"
+                    />
+                  </div>
+                  <Input
+                    label="Jam Pengembalian"
+                    type="time"
+                    value={returnTime}
+                    onChange={(e) => setReturnTime(e.target.value || "09:00")}
+                    id="invoice-return-time"
+                  />
+
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Alamat Pengantaran"
+                      placeholder="Contoh: Hotel Mulia Nusa Dua / Bandara Ngurah Rai"
+                      value={deliveryLocation}
+                      onChange={(e) => setDeliveryLocation(e.target.value)}
+                      id="invoice-delivery-location"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Link Google Maps (Opsional)"
+                      placeholder="https://maps.app.goo.gl/..."
+                      value={mapsUrl}
+                      onChange={(e) => setMapsUrl(e.target.value)}
+                      id="invoice-maps-url"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
               <h2 className="text-[14px] font-semibold text-slate-800 mb-4">Payment Type</h2>
@@ -542,9 +851,23 @@ export default function InvoiceForm({
               <h2 className="text-[14px] font-semibold text-slate-800 mb-4">Invoice Summary</h2>
               <div className="space-y-2">
                 <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                  <span className="text-[13px] text-slate-500">Subtotal</span>
-                  <span className="text-[13px] font-semibold text-slate-800">{formatCurrency(subtotal, currency)}</span>
+                  <span className="text-[13px] text-slate-500">Subtotal Item</span>
+                  <span className="text-[13px] font-semibold text-slate-800">{formatCurrency(itemsSubtotal, currency)}</span>
                 </div>
+                {(hasVehicleItem || deliveryFee > 0) && (
+                  <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                    <span className="text-[13px] text-slate-500">Ongkir (Manual)</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] text-slate-400">{currency}</span>
+                      <CurrencyInput
+                        value={deliveryFee || 0}
+                        onChange={(val) => setDeliveryFee(val)}
+                        currency={currency}
+                        className="w-28 text-right"
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-between items-center py-2 border-b border-slate-100">
                   <span className="text-[13px] text-slate-500">Discount</span>
                   <div className="flex items-center gap-2">

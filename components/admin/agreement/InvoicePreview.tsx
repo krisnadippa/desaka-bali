@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 import { Download, Printer } from "lucide-react";
-import { formatIDR, RentalFormData } from "@/lib/rental-agreement";
+import { DEFAULT_RENTAL_RULES, formatIDR, RentalFormData } from "@/lib/rental-agreement";
 import VehicleConditionDiagram from "./VehicleConditionDiagram";
 
 interface InvoicePreviewProps {
@@ -163,6 +163,27 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
                 {data.durationHours > 0 ? ` (${data.durationHours} jam dibulatkan)` : ""}
               </span>
             </p>
+            {(data.deliveryLocation || data.mapsUrl) && (
+              <p>
+                <span className="text-slate-500">Lokasi Pengantaran:</span>{" "}
+                <span className="font-medium">
+                  {data.deliveryLocation || "-"}
+                </span>
+                {data.mapsUrl && (
+                  <>
+                    {" "}
+                    <a
+                      href={data.mapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#C2410C] underline font-semibold print:hidden"
+                    >
+                      (Buka Maps)
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
           </div>
         </div>
 
@@ -307,10 +328,17 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
 
         {/* Terms */}
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-[11px] text-slate-600 space-y-1">
-          <p className="font-bold text-slate-800 text-[11.5px]">Syarat & Ketentuan Sewa:</p>
-          <p>1. Penyewa wajib mengembalikan kendaraan sesuai tanggal, waktu, dan level BBM/baterai yang disepakati.</p>
-          <p>2. Segala kerusakan baru, kehilangan kelengkapan, atau pelanggaran lalu lintas selama masa sewa menjadi tanggung jawab penyewa.</p>
-          <p>3. Dengan menandatangani dokumen ini, kedua belah pihak menyetujui seluruh rincian biaya dan kondisi kendaraan di atas.</p>
+          <p className="font-bold text-slate-800 text-[11.5px]">Syarat &amp; Ketentuan Sewa:</p>
+          {(data.rentalRules && data.rentalRules.length > 0
+            ? data.rentalRules
+            : DEFAULT_RENTAL_RULES
+          )
+            .filter((r) => r.trim().length > 0)
+            .map((rule, idx) => (
+              <p key={idx}>
+                {idx + 1}. {rule}
+              </p>
+            ))}
         </div>
 
         {/* Signatures */}

@@ -182,7 +182,7 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
         <tbody>
           {invoice.items.map((item, i) => (
             <tr
-              key={item.id}
+              key={item.id || `${item.name}-${i}`}
               className={i % 2 === 0 ? "bg-white" : "bg-slate-50"}
             >
               <td className="px-4 py-3 border-b border-slate-200">

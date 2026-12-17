@@ -2,11 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Info } from "lucide-react";
+import {
+  type BookedDateRange,
+  getDateTimeConstraints,
+  getMinRemainingInRange,
+  getRemainingUnitsForDate,
+} from "@/lib/rental-availability";
 
-export interface BookedDateRange {
-  startDate: string; // YYYY-MM-DD
-  endDate: string; // YYYY-MM-DD
-}
+export type { BookedDateRange };
 
 interface VehicleAvailabilityCalendarProps {
   totalUnits: number;
@@ -66,68 +69,38 @@ export default function VehicleAvailabilityCalendar({
   const [cursor, setCursor] = useState(initialCursor);
   const [rangeError, setRangeError] = useState("");
 
-  const getBookedCountForDate = (iso: string): number => {
-    let count = 0;
-    for (const r of bookedRanges) {
-      if (!r.startDate || !r.endDate) continue;
-      if (r.startDate <= iso && iso <= r.endDate) {
-        count += 1;
-      }
-    }
-    return count;
-  };
-
   const getRemainingForDate = (iso: string): number =>
-    Math.max(0, safeTotalUnits - getBookedCountForDate(iso));
+    getRemainingUnitsForDate(bookedRanges, safeTotalUnits, iso);
 
-  const rangeHasFullDate = (fromIso: string, toIso: string): boolean => {
-    const start = new Date(`${fromIso}T00:00:00`);
-    const end = new Date(`${toIso}T00:00:00`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
-    const cur = new Date(start);
-    while (cur <= end) {
-      const iso = toIsoDate(cur.getFullYear(), cur.getMonth(), cur.getDate());
-      if (getRemainingForDate(iso) <= 0) return true;
-      cur.setDate(cur.getDate() + 1);
-    }
-    return false;
-  };
+  const rangeHasFullDate = (fromIso: string, toIso: string): boolean =>
+    getMinRemainingInRange(bookedRanges, safeTotalUnits, fromIso, toIso) <= 0;
 
-  const minRemainingInRange = useMemo(() => {
-    if (!startDate) return safeTotalUnits;
-    const endIso = endDate && endDate >= startDate ? endDate : startDate;
-    const start = new Date(`${startDate}T00:00:00`);
-    const end = new Date(`${endIso}T00:00:00`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return safeTotalUnits;
-    let minRem = safeTotalUnits;
-    const cur = new Date(start);
-    while (cur <= end) {
-      const iso = toIsoDate(cur.getFullYear(), cur.getMonth(), cur.getDate());
-      minRem = Math.min(minRem, getRemainingForDate(iso));
-      cur.setDate(cur.getDate() + 1);
-    }
-    return minRem;
-  }, [startDate, endDate, bookedRanges, safeTotalUnits]);
+  const minRemainingInRange = useMemo(
+    () => getMinRemainingInRange(bookedRanges, safeTotalUnits, startDate, endDate),
+    [startDate, endDate, bookedRanges, safeTotalUnits]
+  );
 
   const handleDayClick = (iso: string) => {
     if (iso < todayIso) return;
-    if (getRemainingForDate(iso) <= 0) return;
     setRangeError("");
 
-    if (!startDate || (startDate && endDate)) {
-      onChangeDates(iso, "");
+    const isSelectingEnd = Boolean(startDate && !endDate && iso > startDate);
+
+    if (isSelectingEnd) {
+      if (rangeHasFullDate(startDate, iso)) {
+        setRangeError(
+          "Rentang tanggal melewati hari yang sudah Full Booked. Silakan pilih tanggal lain."
+        );
+        onChangeDates(iso, "");
+        return;
+      }
+      onChangeDates(startDate, iso);
       return;
     }
 
-    if (iso < startDate) {
-      onChangeDates(iso, "");
-      return;
-    }
+    if (getRemainingForDate(iso) <= 0) return;
 
-    if (rangeHasFullDate(startDate, iso)) {
-      setRangeError(
-        "Rentang tanggal melewati hari yang sudah Full Booked. Silakan pilih tanggal lain."
-      );
+    if (!startDate || (startDate && endDate) || iso < startDate) {
       onChangeDates(iso, "");
       return;
     }
@@ -243,29 +216,44 @@ export default function VehicleAvailabilityCalendar({
           const remaining = getRemainingForDate(iso);
           const isFull = remaining <= 0;
           const isPartial = !isFull && remaining < safeTotalUnits;
+          const { earliestPickupTime } = isPast
+            ? { earliestPickupTime: null }
+            : getDateTimeConstraints(bookedRanges, safeTotalUnits, iso);
 
           const isStart = startDate === iso;
           const isEnd = endDate === iso;
           const isInRange =
             Boolean(startDate && endDate) && iso > startDate && iso < endDate;
 
-          const disabled = isPast || isFull;
+          const canSelectAsEnd =
+            Boolean(startDate && !endDate && iso > startDate) &&
+            !rangeHasFullDate(startDate, iso);
+
+          const disabled = isPast || (isFull && !canSelectAsEnd);
 
           let cellStyle =
             "bg-white border-[#E7E5E4] text-[#1C1917] hover:border-[#EA580C] hover:bg-[#FEF9EC]/60";
-          let subLabel = safeTotalUnits > 1 ? `${remaining} unit` : "";
+          let subLabel = earliestPickupTime
+            ? `≥${earliestPickupTime}`
+            : safeTotalUnits > 1
+              ? `${remaining} unit`
+              : "";
 
           if (isPast) {
             cellStyle = "bg-slate-50/70 border-transparent text-slate-300 cursor-not-allowed";
             subLabel = "";
-          } else if (isFull) {
-            cellStyle =
-              "bg-rose-50 border-rose-200 text-rose-500 cursor-not-allowed";
-            subLabel = "Full";
           } else if (isStart || isEnd) {
             cellStyle =
               "bg-[#EA580C] border-[#C2410C] text-white shadow-sm ring-2 ring-[#EA580C]/20";
             subLabel = isStart && isEnd ? "1 hari" : isStart ? "Mulai" : "Selesai";
+          } else if (isFull && !canSelectAsEnd) {
+            cellStyle =
+              "bg-rose-50 border-rose-200 text-rose-500 cursor-not-allowed";
+            subLabel = "Full";
+          } else if (isFull && canSelectAsEnd) {
+            cellStyle =
+              "bg-amber-50/70 border-amber-300 text-amber-800 hover:border-[#EA580C]";
+            subLabel = "Kembali";
           } else if (isInRange) {
             cellStyle = "bg-[#FEF3C7] border-[#F59E0B]/40 text-[#9A3412]";
             subLabel = isPartial ? `Sisa ${remaining}` : "Dipilih";

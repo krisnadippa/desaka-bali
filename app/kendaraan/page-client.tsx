@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { type BookedDateRange, getMinRemainingInRange } from "@/lib/rental-availability";
 import {
   ArrowRight,
   Car,
@@ -49,8 +50,10 @@ function mapQueryVehicleType(raw: string | null): string {
 
 export default function KendaraanClient({
   initialVehicles,
+  bookedRangesByVehicleId = {},
 }: {
   initialVehicles: Vehicle[];
+  bookedRangesByVehicleId?: Record<string, BookedDateRange[]>;
 }) {
   const searchParams = useSearchParams();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -297,6 +300,12 @@ export default function KendaraanClient({
                   if (endDate) dateQuery.set("end", endDate);
                   const qs = dateQuery.toString();
 
+                  const vehRanges = bookedRangesByVehicleId[veh.id] || [];
+                  const totalUnits = Math.max(1, Number(veh.totalUnits || 1));
+                  const remainingOnDates = startDate
+                    ? getMinRemainingInRange(vehRanges, totalUnits, startDate, endDate)
+                    : null;
+
                   return (
                     <Link
                       key={veh.id}
@@ -319,6 +328,21 @@ export default function KendaraanClient({
                           <Car className="w-3.5 h-3.5 text-[#C2410C]" />
                           {veh.type}
                         </span>
+                        {remainingOnDates !== null && (
+                          <span
+                            className={`absolute top-3 right-3 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm ${
+                              remainingOnDates > 0
+                                ? "bg-emerald-600 text-white"
+                                : "bg-rose-600 text-white"
+                            }`}
+                          >
+                            {remainingOnDates > 0
+                              ? totalUnits > 1
+                                ? `Tersedia (${remainingOnDates} unit)`
+                                : "Tersedia"
+                              : "Penuh di tanggal ini"}
+                          </span>
+                        )}
                       </div>
 
                       <div className="p-4 flex flex-col gap-3 flex-1 justify-between">

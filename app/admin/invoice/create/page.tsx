@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
+import { getVehicleModePrices, parseVehicleMeta } from "@/lib/vehicle-meta";
+import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
 import InvoiceForm, { CatalogOption } from "./form-client";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +23,11 @@ export default async function CreateInvoicePage({
   const editId = id || null;
   const dupId = duplicateId || null;
 
-  const [packages, accommodations, vehicles] = await Promise.all([
+  const [packages, accommodations, vehicles, bookedMap] = await Promise.all([
     prisma.tourPackage.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.accommodation.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.vehicle.findMany({ orderBy: { createdAt: "desc" } }),
+    getBookedRangesByVehicle(),
   ]);
 
   const packageOptions: CatalogOption[] = packages
@@ -47,21 +50,31 @@ export default async function CreateInvoicePage({
 
   const vehicleOptions: CatalogOption[] = vehicles
     .filter((v: any) => v.status !== "Inactive")
-    .map((v: any) => ({
-      id: v.id,
-      name: v.name,
-      description:
-        [
-          v.type,
-          v.capacity ? `${v.capacity} seats` : "",
-          v.driverIncluded ? "With Driver" : "Self Drive",
-        ]
-          .filter(Boolean)
-          .join(" • ") ||
-        v.description ||
-        "",
-      price: applyDiscount(Number(v.pricePerDay || 0), v.discount),
-    }));
+    .map((v: any) => {
+      const meta = parseVehicleMeta(v.priceSettings);
+      const modePrices = getVehicleModePrices(v);
+      return {
+        id: v.id,
+        name: v.name,
+        description:
+          [
+            v.type,
+            v.capacity ? `${v.capacity} seats` : "",
+            v.driverIncluded ? "With Driver" : "Self Drive",
+          ]
+            .filter(Boolean)
+            .join(" • ") ||
+          v.description ||
+          "",
+        price: applyDiscount(Number(v.pricePerDay || 0), v.discount),
+        selfDrivePrice: modePrices.selfDrivePrice,
+        withDriverPrice: modePrices.withDriverPrice,
+        plateNumbers: meta.plateNumbers,
+        monthlyPrice: meta.monthlyPrice,
+        totalUnits: Math.max(1, Number(v.totalUnits || 1)),
+        bookedRanges: getRangesForVehicle(bookedMap, v.id, v.name),
+      };
+    });
 
   return (
     <Suspense fallback={<div className="p-8 text-center text-slate-500 italic">Memuat formulir invoice...</div>}>

@@ -28,6 +28,7 @@ import {
   calculateRentalFinancials,
   compressImageToBase64,
   createDefaultRentalFormData,
+  DEFAULT_RENTAL_RULES,
   formatIDR,
   formatWhatsAppNumber,
   RentalContractRecord,
@@ -37,6 +38,7 @@ import VehicleConditionDiagram from "@/components/admin/agreement/VehicleConditi
 import FuelIndicator from "@/components/admin/agreement/FuelIndicator";
 import SignaturePad from "@/components/admin/agreement/SignaturePad";
 import { useToast } from "@/components/admin/Toast";
+import { parseVehicleMeta } from "@/lib/vehicle-meta";
 
 type AgreementTab = "form" | "pending" | "history";
 
@@ -80,6 +82,12 @@ interface PendingVehicleInvoice {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
+  address?: string;
+  deliveryLocation?: string;
+  mapsUrl?: string;
+  startTime?: string;
+  endTime?: string;
+  endDate?: string;
   invoiceDate: string;
   dueDate: string;
   status: string;
@@ -87,11 +95,13 @@ interface PendingVehicleInvoice {
   dpAmount: number;
   paidFull?: boolean;
   paidRemainingAmount?: number;
+  deliveryFee?: number;
   discount: number;
   grandTotal: number;
   vehicleItem: {
     name: string;
     description: string;
+    policeNumber?: string;
     quantity: number;
     price: number;
     subtotal: number;
@@ -116,6 +126,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
   );
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingRules, setEditingRules] = useState(false);
   const [successModal, setSuccessModal] = useState<{
     id: string;
     invoiceNumber: string;
@@ -156,25 +167,29 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
       );
       const startDate = inv.invoiceDate || defaults.startDate;
       const days = Math.max(1, Number(inv.vehicleItem?.quantity || 1));
-      const startObj = new Date(`${startDate}T00:00:00`);
-      let endDate = defaults.endDate;
-      if (!Number.isNaN(startObj.getTime())) {
+      const startObj = new Date(`${startDate}T12:00:00.000Z`);
+      let endDate = inv.endDate || defaults.endDate;
+      if (!inv.endDate && !Number.isNaN(startObj.getTime())) {
         const endObj = new Date(startObj);
-        endObj.setDate(endObj.getDate() + days);
+        endObj.setUTCDate(endObj.getUTCDate() + days);
         endDate = endObj.toISOString().split("T")[0];
       }
+
+      const startTime = inv.startTime || defaults.startTime;
+      const endTime = inv.endTime || defaults.endTime;
 
       const dailyRate = Number(
         inv.vehicleItem?.price ?? matchedVehicle?.pricePerDay ?? 0
       );
+      const deliveryFee = Number(inv.deliveryFee || 0);
       const discount = Number(inv.discount || 0);
       const baseFin = calculateRentalFinancials({
         startDate,
-        startTime: defaults.startTime,
+        startTime,
         endDate,
-        endTime: defaults.endTime,
+        endTime,
         dailyRate,
-        additionalCharge: 0,
+        additionalCharge: deliveryFee,
         discount,
         deposit: 0,
         amountPaidNow: 0,
@@ -191,11 +206,11 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
 
       const fin = calculateRentalFinancials({
         startDate,
-        startTime: defaults.startTime,
+        startTime,
         endDate,
-        endTime: defaults.endTime,
+        endTime,
         dailyRate,
-        additionalCharge: 0,
+        additionalCharge: deliveryFee,
         discount,
         deposit: 0,
         amountPaidNow,
@@ -209,11 +224,18 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
         renterName: inv.customerName || "",
         phone: inv.customerPhone || "",
         email: inv.customerEmail || "",
+        address: inv.address || "",
+        deliveryLocation: inv.deliveryLocation || inv.address || "",
+        mapsUrl: inv.mapsUrl || "",
         vehicleId: matchedVehicle?.id || "",
         vehicleName: inv.vehicleItem?.name || matchedVehicle?.name || "",
+        policeNumber: inv.vehicleItem?.policeNumber || "",
         startDate,
+        startTime,
         endDate,
+        endTime,
         dailyRate,
+        additionalCharge: deliveryFee,
         discount,
         amountPaidNow,
         ...fin,
@@ -230,7 +252,13 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
       fetch(`/api/sign-data?fromInvoice=${encodeURIComponent(fromInvoiceParam)}`)
         .then((res) => res.json())
         .then((json) => {
-          if (json?.invoice) {
+          if (json?.existingContract?.data) {
+            setEditingId(json.existingContract.id);
+            setForm({
+              ...createDefaultRentalFormData(),
+              ...json.existingContract.data,
+            });
+          } else if (json?.invoice) {
             prefillFromInvoice(json.invoice);
           } else {
             showToast("Data invoice tidak ditemukan", "error");
@@ -377,10 +405,11 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
     files: FileList | null
   ) => {
     if (!files || files.length === 0) return;
+    const maxPhotos = category === "carPhotos" ? 5 : 2;
     const current = form[category] ?? [];
-    const remainingSlots = 2 - current.length;
+    const remainingSlots = maxPhotos - current.length;
     if (remainingSlots <= 0) {
-      showToast("Maksimal 2 foto untuk kategori ini", "error");
+      showToast(`Maksimal ${maxPhotos} foto untuk kategori ini`, "error");
       return;
     }
 
@@ -391,7 +420,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
       );
       setForm((prev) => ({
         ...prev,
-        [category]: [...(prev[category] ?? []), ...compressed].slice(0, 2),
+        [category]: [...(prev[category] ?? []), ...compressed].slice(0, maxPhotos),
       }));
     } catch {
       showToast("Gagal memproses foto", "error");
@@ -458,7 +487,23 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
       return;
     }
     const signUrl = `${window.location.origin}/customer-sign?ref=${saved.id}`;
-    const message = `Halo ${form.renterName}, berikut link Perjanjian Sewa & Tanda Tangan Digital Desaka (${saved.data.invoiceNumber}):\n${signUrl}`;
+    const d = saved.data;
+    const message = [
+      `Halo *${d.renterName || "Customer"}*,`,
+      ``,
+      `Berikut adalah Perjanjian Sewa Kendaraan *Desaka Bali* untuk pesanan Anda:`,
+      `• No. Invoice: *${d.invoiceNumber}*`,
+      `• Kendaraan: *${d.vehicleName}*${d.policeNumber ? ` (${d.policeNumber})` : ""}`,
+      `• Mulai Sewa: ${d.startDate} (${d.startTime})`,
+      `• Selesai Sewa: ${d.endDate} (${d.endTime})`,
+      `• Total Pembayaran: ${formatIDR(d.totalPayment)}`,
+      ``,
+      `Silakan tinjau kelengkapan kendaraan, indikator BBM, serta berikan tanda tangan digital Anda pada tautan berikut:`,
+      ``,
+      `${signUrl}`,
+      ``,
+      `Terima kasih telah mempercayakan perjalanan Anda bersama *Desaka Bali*.`,
+    ].join("\n");
     window.open(
       `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`,
       "_blank",
@@ -550,6 +595,13 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
   const totalPages = Math.max(1, Math.ceil(historyTotal / 10));
 
   const getSignatureBadge = (data: RentalFormData) => {
+    if (data.cancelled) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+          Dibatalkan
+        </span>
+      );
+    }
     const hasRental = Boolean(data.signatureRental);
     const hasRenter = Boolean(data.signatureRenter);
     if (hasRental && hasRenter) {
@@ -575,66 +627,20 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
 
   return (
     <div className="space-y-6">
-      {/* Header + Internal Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-bold text-slate-800">
-            Agreement &amp; Rental Invoice
-          </h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
-            Kelola perjanjian sewa kendaraan, kondisi mobil, dan tanda tangan digital Desaka.
-          </p>
-        </div>
-
-        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200 gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("form")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-              activeTab === "form"
-                ? "bg-[#C2410C] text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <PlusCircle size={15} />
-            <span>{editingId ? "Edit Agreement" : "Buat Agreement / Invoice"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("pending")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-              activeTab === "pending"
-                ? "bg-[#C2410C] text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Clock size={15} />
-            <span>Belum Diproses</span>
-            {pendingList.length > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
-                  activeTab === "pending"
-                    ? "bg-white text-[#C2410C]"
-                    : "bg-orange-100 text-orange-700"
-                }`}
-              >
-                {pendingList.length}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
-              activeTab === "history"
-                ? "bg-[#C2410C] text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <History size={15} />
-            <span>Riwayat Penyewaan</span>
-          </button>
-        </div>
+      {/* Header */}
+      <div>
+        <h1 className="text-[20px] font-bold text-slate-800">
+          {activeTab === "pending"
+            ? "Agreement Belum Diproses"
+            : activeTab === "history"
+              ? "Daftar Agreement"
+              : editingId
+                ? "Edit Agreement"
+                : "Buat Agreement"}
+        </h1>
+        <p className="text-[13px] text-slate-500 mt-0.5">
+          Kelola perjanjian sewa kendaraan, kondisi mobil, dan tanda tangan digital Desaka.
+        </p>
       </div>
 
       {/* TAB 1: FORM */}
@@ -826,18 +832,51 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                       <span className="text-[12px] font-semibold text-slate-600">
                         Nomor Polisi (Plat)
                       </span>
-                      <input
-                        type="text"
-                        value={form.policeNumber}
-                        onChange={(e) =>
-                          setForm((p) => ({
-                            ...p,
-                            policeNumber: e.target.value.toUpperCase(),
-                          }))
-                        }
-                        placeholder="DK 1234 AB"
-                        className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] uppercase focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
-                      />
+                      {(() => {
+                        const matchedVeh = vehicles.find(
+                          (v) =>
+                            (form.vehicleId && v.id === form.vehicleId) ||
+                            v.name.toLowerCase() === (form.vehicleName || "").toLowerCase()
+                        );
+                        const plates = parseVehicleMeta(matchedVeh?.priceSettings).plateNumbers;
+                        return (
+                          <div className="space-y-1.5">
+                            {plates.length > 0 && (
+                              <select
+                                value={plates.includes(form.policeNumber) ? form.policeNumber : ""}
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    setForm((p) => ({
+                                      ...p,
+                                      policeNumber: e.target.value,
+                                    }));
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13.5px] font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                              >
+                                <option value="">-- Pilih Plat ({plates.length} unit) --</option>
+                                {plates.map((plate) => (
+                                  <option key={plate} value={plate}>
+                                    {plate}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <input
+                              type="text"
+                              value={form.policeNumber}
+                              onChange={(e) =>
+                                setForm((p) => ({
+                                  ...p,
+                                  policeNumber: e.target.value.toUpperCase(),
+                                }))
+                              }
+                              placeholder="DK 1234 AB"
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] font-mono uppercase focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                            />
+                          </div>
+                        );
+                      })()}
                     </label>
 
                     {/* Start Date: BEBAS (bisa tanggal lampau) */}
@@ -857,27 +896,16 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
 
                     <label className="flex flex-col gap-1">
                       <span className="text-[12px] font-semibold text-slate-600">
-                        Jam Mulai &amp; Flight Arrival
+                        Jam Mulai
                       </span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="time"
-                          value={form.startTime}
-                          onChange={(e) =>
-                            updateFormWithFinancials({ startTime: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-2.5 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
-                        />
-                        <input
-                          type="text"
-                          value={form.flightArrival}
-                          onChange={(e) =>
-                            setForm((p) => ({ ...p, flightArrival: e.target.value }))
-                          }
-                          placeholder="GA-402"
-                          className="rounded-lg border border-slate-300 px-2.5 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
-                        />
-                      </div>
+                      <input
+                        type="time"
+                        value={form.startTime}
+                        onChange={(e) =>
+                          updateFormWithFinancials({ startTime: e.target.value })
+                        }
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                      />
                     </label>
 
                     {/* End Date: minimal startDate */}
@@ -898,31 +926,60 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
 
                     <label className="flex flex-col gap-1">
                       <span className="text-[12px] font-semibold text-slate-600">
-                        Jam Selesai &amp; Flight Departure
+                        Jam Selesai
                       </span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="time"
-                          value={form.endTime}
-                          onChange={(e) =>
-                            updateFormWithFinancials({ endTime: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-2.5 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
-                        />
-                        <input
-                          type="text"
-                          value={form.flightDeparture}
-                          onChange={(e) =>
-                            setForm((p) => ({
-                              ...p,
-                              flightDeparture: e.target.value,
-                            }))
-                          }
-                          placeholder="GA-415"
-                          className="rounded-lg border border-slate-300 px-2.5 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
-                        />
-                      </div>
+                      <input
+                        type="time"
+                        value={form.endTime}
+                        onChange={(e) =>
+                          updateFormWithFinancials({ endTime: e.target.value })
+                        }
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                      />
                     </label>
+
+                    <label className="sm:col-span-2 flex flex-col gap-1 pt-2 border-t border-slate-100">
+                      <span className="text-[12px] font-semibold text-slate-600">
+                        Lokasi Pengantaran Mobil (Info Runner)
+                      </span>
+                      <input
+                        type="text"
+                        value={form.deliveryLocation || ""}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, deliveryLocation: e.target.value }))
+                        }
+                        placeholder="Misal: Bandara Ngurah Rai / Nama Hotel & Alamat antar"
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                      />
+                    </label>
+
+                    <div className="sm:col-span-2 flex flex-col gap-1">
+                      <span className="text-[12px] font-semibold text-slate-600">
+                        Link Google Maps Pengantaran
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="url"
+                          value={form.mapsUrl || ""}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, mapsUrl: e.target.value }))
+                          }
+                          placeholder="https://maps.app.goo.gl/..."
+                          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                        />
+                        {form.mapsUrl && (
+                          <a
+                            href={form.mapsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 text-[#C2410C] text-[12px] font-semibold hover:bg-orange-100 shrink-0"
+                          >
+                            <ExternalLink size={13} />
+                            Buka Maps
+                          </a>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -962,7 +1019,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-slate-600">
-                      Biaya Tambahan (Rp)
+                      Biaya Tambahan / Ongkir (Rp)
                     </span>
                     <input
                       type="number"
@@ -1134,6 +1191,111 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                     setForm((p) => ({ ...p, damageMarkers }))
                   }
                 />
+
+                {/* Peraturan / Rental Agreement */}
+                <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-bold text-slate-800 uppercase tracking-wide">
+                      Peraturan &amp; Ketentuan Sewa (Rental Agreement)
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      {editingRules && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((p) => ({
+                              ...p,
+                              rentalRules: [...DEFAULT_RENTAL_RULES],
+                            }))
+                          }
+                          className="text-[11.5px] font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                        >
+                          Reset Default
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEditingRules((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-orange-200 text-[#C2410C] text-[12px] font-semibold hover:bg-orange-100 transition-colors cursor-pointer"
+                      >
+                        <Edit3 size={12} />
+                        <span>{editingRules ? "Selesai Edit" : "Edit Peraturan"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {editingRules ? (
+                    <div className="space-y-2">
+                      {(form.rentalRules && form.rentalRules.length > 0
+                        ? form.rentalRules
+                        : DEFAULT_RENTAL_RULES
+                      ).map((rule, idx) => (
+                        <div key={idx} className="flex items-start gap-2">
+                          <span className="text-[12px] font-bold text-slate-500 pt-2 w-5 shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <input
+                            type="text"
+                            value={rule}
+                            onChange={(e) => {
+                              const current = [
+                                ...(form.rentalRules && form.rentalRules.length > 0
+                                  ? form.rentalRules
+                                  : DEFAULT_RENTAL_RULES),
+                              ];
+                              current[idx] = e.target.value;
+                              setForm((p) => ({ ...p, rentalRules: current }));
+                            }}
+                            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[12.5px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = (
+                                form.rentalRules && form.rentalRules.length > 0
+                                  ? form.rentalRules
+                                  : DEFAULT_RENTAL_RULES
+                              ).filter((_, i) => i !== idx);
+                              setForm((p) => ({ ...p, rentalRules: current }));
+                            }}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
+                            title="Hapus poin"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const current = [
+                            ...(form.rentalRules && form.rentalRules.length > 0
+                              ? form.rentalRules
+                              : DEFAULT_RENTAL_RULES),
+                            "",
+                          ];
+                          setForm((p) => ({ ...p, rentalRules: current }));
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C2410C] text-white text-[12px] font-semibold hover:bg-[#9A3412] transition-colors cursor-pointer"
+                      >
+                        <PlusCircle size={13} />
+                        <span>Tambah Poin Peraturan</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <ol className="list-decimal list-inside space-y-1 text-[12.5px] text-slate-600 leading-relaxed">
+                      {(form.rentalRules && form.rentalRules.length > 0
+                        ? form.rentalRules
+                        : DEFAULT_RENTAL_RULES
+                      )
+                        .filter((r) => r.trim().length > 0)
+                        .map((rule, idx) => (
+                          <li key={idx}>{rule}</li>
+                        ))}
+                    </ol>
+                  )}
+                </div>
               </div>
 
               {/* 5. Foto & Tanda Tangan */}
@@ -1197,9 +1359,9 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-slate-700">
-                        Foto Kondisi Mobil (Maks. 2)
+                        Foto Kondisi Mobil (Maks. 5)
                       </span>
-                      {(form.carPhotos?.length ?? 0) < 2 && (
+                      {(form.carPhotos?.length ?? 0) < 5 && (
                         <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-[#C2410C] text-[12px] font-semibold hover:bg-orange-100 cursor-pointer">
                           <ImagePlus size={14} />
                           Upload Foto
@@ -1215,7 +1377,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                         </label>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                       {(form.carPhotos ?? []).map((src, idx) => (
                         <div
                           key={idx}

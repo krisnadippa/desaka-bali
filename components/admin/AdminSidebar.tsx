@@ -18,6 +18,8 @@ import {
   ChevronDown,
   X,
   Building2,
+  CalendarCheck,
+  CalendarRange,
   Camera,
   Clock,
   FileSignature,
@@ -28,12 +30,14 @@ interface SidebarProps {
   isOpen: boolean;
   mobileOpen: boolean;
   onMobileClose: () => void;
+  userRole?: string;
 }
 
 interface NavItem {
   label: string;
   href?: string;
   icon: React.ReactNode;
+  superAdminOnly?: boolean;
   children?: { label: string; href: string; icon: React.ReactNode }[];
 }
 
@@ -42,6 +46,16 @@ const navItems: NavItem[] = [
     label: "Dashboard",
     href: "/admin/dashboard",
     icon: <LayoutDashboard size={18} />,
+    superAdminOnly: true,
+  },
+  {
+    label: "Booking",
+    icon: <CalendarCheck size={18} />,
+    children: [
+      { label: "Create Booking", href: "/admin/bookings/create", icon: <PlusCircle size={16} /> },
+      { label: "List Booking", href: "/admin/bookings", icon: <List size={16} /> },
+      { label: "Jadwal Booking", href: "/admin/bookings/schedule", icon: <CalendarRange size={16} /> },
+    ],
   },
   {
     label: "Invoice",
@@ -61,18 +75,34 @@ const navItems: NavItem[] = [
       { label: "Agreement List", href: "/admin/agreement?tab=history", icon: <List size={16} /> },
     ],
   },
-  { label: "Paket Tour", href: "/admin/packages", icon: <MapPin size={18} /> },
-  { label: "Akomodasi", href: "/admin/accommodations", icon: <Building2 size={18} /> },
-  { label: "Kendaraan", href: "/admin/vehicles", icon: <Car size={18} /> },
-  { label: "Galeri", href: "/admin/gallery", icon: <Camera size={18} /> },
-  { label: "Report", href: "/admin/reports", icon: <BarChart2 size={18} /> },
-  { label: "Settings", href: "/admin/settings", icon: <Settings size={18} /> },
+  { label: "Paket Tour", href: "/admin/packages", icon: <MapPin size={18} />, superAdminOnly: true },
+  { label: "Akomodasi", href: "/admin/accommodations", icon: <Building2 size={18} />, superAdminOnly: true },
+  { label: "Kendaraan", href: "/admin/vehicles", icon: <Car size={18} />, superAdminOnly: true },
+  { label: "Galeri", href: "/admin/gallery", icon: <Camera size={18} />, superAdminOnly: true },
+  {
+    label: "Report",
+    icon: <BarChart2 size={18} />,
+    superAdminOnly: true,
+    children: [
+      { label: "Report Semua", href: "/admin/reports", icon: <List size={16} /> },
+      { label: "Report Kendaraan", href: "/admin/reports?type=vehicle", icon: <Car size={16} /> },
+      { label: "Report Travel", href: "/admin/reports?type=travel", icon: <MapPin size={16} /> },
+    ],
+  },
+  { label: "Settings", href: "/admin/settings", icon: <Settings size={18} />, superAdminOnly: true },
 ];
 
-export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose }: SidebarProps) {
+export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose, userRole }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [expandedItems, setExpandedItems] = useState<string[]>(["Invoice", "Agreement"]);
+  const [expandedItems, setExpandedItems] = useState<string[]>(["Booking", "Invoice", "Agreement", "Report"]);
+  const isSuperAdmin = (userRole || "").toLowerCase() === "superadmin" || (userRole || "").toLowerCase() === "super_admin";
+  const isRunner = (userRole || "").toLowerCase() === "runner";
+  const visibleNavItems = navItems.filter((item) => {
+    if (isSuperAdmin) return true;
+    if (isRunner) return item.label === "Agreement";
+    return !item.superAdminOnly;
+  });
 
   const toggleExpand = (label: string) => {
     setExpandedItems((prev) =>
@@ -92,6 +122,12 @@ export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose }: Side
     }
     if (basePath === "/admin/agreement") {
       return currentTab !== "history" && currentTab !== "pending";
+    }
+    if (basePath === "/admin/reports") {
+      const currentType = searchParams.get("type");
+      if (query === "type=vehicle") return currentType === "vehicle";
+      if (query === "type=travel") return currentType === "travel";
+      return currentType !== "vehicle" && currentType !== "travel";
     }
     return true;
   };
@@ -113,6 +149,9 @@ export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose }: Side
           isActive={isActive}
           isParentActive={isParentActive}
           collapsed={!isOpen}
+          items={visibleNavItems}
+          isSuperAdmin={isSuperAdmin}
+          isRunner={isRunner}
         />
       </aside>
 
@@ -139,6 +178,9 @@ export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose }: Side
           isParentActive={isParentActive}
           hideLogo
           collapsed={false}
+          items={visibleNavItems}
+          isSuperAdmin={isSuperAdmin}
+          isRunner={isRunner}
         />
       </aside>
     </>
@@ -153,6 +195,9 @@ function SidebarContent({
   isParentActive,
   hideLogo,
   collapsed,
+  items,
+  isSuperAdmin,
+  isRunner,
 }: {
   pathname: string;
   expandedItems: string[];
@@ -161,11 +206,14 @@ function SidebarContent({
   isParentActive: (children?: { href: string }[]) => boolean;
   hideLogo?: boolean;
   collapsed?: boolean;
+  items: NavItem[];
+  isSuperAdmin: boolean;
+  isRunner: boolean;
 }) {
   return (
     <>
       {!hideLogo && (
-        <div className="px-5 py-5 border-b border-slate-200">
+        <div className="px-5 h-16 border-b border-slate-200 flex items-center flex-shrink-0">
           <div className="flex items-center gap-3">
             <img
               src="/images/logodesaka.png"
@@ -175,7 +223,9 @@ function SidebarContent({
             {!collapsed && (
               <div>
                 <p className="text-[14px] font-bold text-slate-800 leading-tight">Desaka</p>
-                <p className="text-[11px] text-slate-400 leading-tight">Admin Panel</p>
+                <p className="text-[11px] text-slate-400 leading-tight">
+                  {isSuperAdmin ? "Super Admin Panel" : isRunner ? "Runner Panel" : "Admin Panel"}
+                </p>
               </div>
             )}
           </div>
@@ -189,7 +239,7 @@ function SidebarContent({
           </p>
         )}
         <ul className="space-y-0.5">
-          {navItems.map((item) => {
+          {items.map((item) => {
             const expanded = expandedItems.includes(item.label);
             const parentActive = isParentActive(item.children);
 

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Eye, Edit2, Trash2, Download, PlusCircle, ChevronUp, ChevronDown, DollarSign, Copy } from "lucide-react";
+import { Search, Eye, Edit2, Trash2, Download, PlusCircle, ChevronUp, ChevronDown, DollarSign, Copy, FileSignature } from "lucide-react";
 import { StatusBadge } from "@/components/admin/Badge";
 import Button from "@/components/admin/Button";
 import StatusModal from "@/components/admin/StatusModal";
 import { formatRupiah, formatCurrency, Invoice, formatDate } from "@/lib/admin-data";
+import { extractDriverModeFromDescription } from "@/lib/vehicle-meta";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteInvoice } from "../../actions";
@@ -233,6 +234,19 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
                         <Link href={`/admin/invoice/${inv.id}`} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors" title="Print Invoice">
                           <Download size={14} />
                         </Link>
+                        {(inv.items || []).some(
+                          (it: any) =>
+                            (it.type === "Kendaraan" || it.itemType === "Kendaraan") &&
+                            extractDriverModeFromDescription(it.description) !== "with_driver"
+                        ) && (
+                          <Link
+                            href={`/admin/agreement?fromInvoice=${encodeURIComponent(inv.id)}`}
+                            className="p-1.5 rounded-lg hover:bg-orange-50 text-orange-600 hover:text-orange-700 transition-colors"
+                            title="Proses Agreement Kendaraan"
+                          >
+                            <FileSignature size={14} />
+                          </Link>
+                        )}
                         <button onClick={() => setDeleteId(inv.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors" title="Delete">
                           <Trash2 size={14} />
                         </button>

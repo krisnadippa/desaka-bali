@@ -6,9 +6,13 @@ import {
   ArrowLeft,
   Car,
   Check,
+  CheckCircle2,
+  Clock,
   MapPin,
   MessageCircle,
+  Phone,
   Sparkles,
+  User,
   Users,
 } from "lucide-react";
 import { PublicFooter, PublicNavbar } from "@/components/PublicShell";
@@ -17,6 +21,30 @@ import VehicleAvailabilityCalendar, {
   type BookedDateRange,
 } from "@/components/VehicleAvailabilityCalendar";
 import { formatRupiah, type Vehicle } from "@/lib/admin-data";
+import {
+  getDateTimeConstraints,
+  isRangeAvailableWithTime,
+} from "@/lib/rental-availability";
+import { getVehicleModePrices, type VehicleServiceMode } from "@/lib/vehicle-meta";
+
+const TIME_SLOTS = [
+  "07:00",
+  "08:00",
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "13:00",
+  "14:00",
+  "15:00",
+  "16:00",
+  "17:00",
+  "18:00",
+  "19:00",
+  "20:00",
+  "21:00",
+  "22:00",
+];
 
 function getVehicleImages(veh: Vehicle): string[] {
   if (!veh.imageUrl) return ["/images/gambarsatu1.jpeg"];
@@ -58,36 +86,191 @@ export default function KendaraanDetailClient({
 }) {
   const images = getVehicleImages(vehicle);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+
+  // Step 1: Data Penyewa & Pengiriman
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [mapsUrl, setMapsUrl] = useState("");
+
+  // Step 2: Tanggal & Jam Sewa
   const [startDate, setStartDate] = useState(initialStartDate || "");
+  const [pickupTime, setPickupTime] = useState("09:00");
   const [endDate, setEndDate] = useState(initialEndDate || "");
+  const [returnTime, setReturnTime] = useState("09:00");
+  const [notes, setNotes] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [confirmedCode, setConfirmedCode] = useState("");
 
   const totalUnits = Math.max(1, Number(vehicle.totalUnits || 1));
   const hasDiscount = Number(vehicle.discount || 0) > 0;
-  const dailyPrice = getDiscountedPrice(vehicle.pricePerDay, vehicle.discount);
+  const { selfDrivePrice, withDriverPrice } = useMemo(
+    () => getVehicleModePrices(vehicle),
+    [vehicle]
+  );
+  const [serviceMode, setServiceMode] = useState<VehicleServiceMode>(() =>
+    selfDrivePrice > 0 ? "self_drive" : withDriverPrice > 0 ? "with_driver" : "self_drive"
+  );
+  const dailyPrice =
+    serviceMode === "with_driver" && withDriverPrice > 0
+      ? withDriverPrice
+      : selfDrivePrice > 0
+        ? selfDrivePrice
+        : getDiscountedPrice(vehicle.pricePerDay, vehicle.discount);
   const rentalDays = useMemo(
     () => computeRentalDays(startDate, endDate),
     [startDate, endDate]
   );
   const estimatedTotal = dailyPrice * rentalDays;
 
-  const handleWhatsAppBooking = () => {
-    const lines = [
-      `Halo Desaka, saya ingin menyewa kendaraan:`,
-      `• Kendaraan: ${vehicle.name} (${vehicle.type})`,
-      `• Kapasitas: ${vehicle.capacity} orang`,
-      `• Opsi: ${vehicle.driverIncluded ? "Dengan Driver" : "Lepas Kunci / Self Drive"}`,
-      `• Tarif/Hari: ${formatRupiah(dailyPrice)}`,
-      startDate ? `• Tanggal Mulai: ${startDate}` : null,
-      endDate ? `• Tanggal Selesai: ${endDate}` : null,
-      startDate ? `• Durasi: ${rentalDays} hari` : null,
-      startDate ? `• Estimasi Total: ${formatRupiah(estimatedTotal)}` : null,
-    ].filter(Boolean);
+  const startConstraints = useMemo(
+    () =>
+      startDate
+        ? getDateTimeConstraints(bookedRanges, totalUnits, startDate)
+        : { earliestPickupTime: null, latestReturnTime: null },
+    [bookedRanges, totalUnits, startDate]
+  );
 
-    window.open(
-      `https://wa.me/6281339711438?text=${encodeURIComponent(lines.join("\n"))}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
+  const endConstraints = useMemo(
+    () =>
+      endDate && endDate > startDate
+        ? getDateTimeConstraints(bookedRanges, totalUnits, endDate)
+        : { earliestPickupTime: null, latestReturnTime: null },
+    [bookedRanges, totalUnits, startDate, endDate]
+  );
+
+  const applyStartDate = (nextStart: string, nextEnd?: string) => {
+    setStartDate(nextStart);
+    if (nextEnd !== undefined) {
+      setEndDate(nextEnd);
+    } else if (endDate && nextStart && endDate < nextStart) {
+      setEndDate("");
+    }
+    if (nextStart) {
+      const { earliestPickupTime } = getDateTimeConstraints(bookedRanges, totalUnits, nextStart);
+      if (earliestPickupTime && pickupTime < earliestPickupTime) {
+        const validSlot = TIME_SLOTS.find((t) => t >= earliestPickupTime) || earliestPickupTime;
+        setPickupTime(validSlot);
+      }
+    }
+  };
+
+  const handleConfirmBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+
+    if (!customerName.trim()) {
+      setFormError("Mohon isi nama lengkap Anda terlebih dahulu.");
+      return;
+    }
+    if (!customerPhone.trim()) {
+      setFormError("Mohon isi nomor telepon / WhatsApp aktif Anda.");
+      return;
+    }
+    if (!deliveryLocation.trim()) {
+      setFormError("Mohon isi alamat atau lokasi pengiriman kendaraan.");
+      return;
+    }
+    if (!startDate) {
+      setFormError("Mohon pilih tanggal mulai sewa.");
+      return;
+    }
+
+    const effectiveEndDate = endDate && endDate >= startDate ? endDate : startDate;
+
+    if (
+      !isRangeAvailableWithTime(
+        bookedRanges,
+        totalUnits,
+        startDate,
+        pickupTime,
+        effectiveEndDate,
+        returnTime
+      )
+    ) {
+      setFormError(
+        startConstraints.earliestPickupTime && pickupTime < startConstraints.earliestPickupTime
+          ? `Unit baru tersedia mulai jam ${startConstraints.earliestPickupTime} pada tanggal ${startDate}. Silakan sesuaikan jam antar.`
+          : endConstraints.latestReturnTime && returnTime > endConstraints.latestReturnTime
+            ? `Unit harus dikembalikan maksimal jam ${endConstraints.latestReturnTime} pada tanggal ${effectiveEndDate}.`
+            : "Jadwal dan jam yang dipilih bentrok dengan pemesanan lain. Silakan pilih waktu lain."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          deliveryLocation: deliveryLocation.trim(),
+          mapsUrl: mapsUrl.trim() || null,
+          vehicleId: vehicle.id,
+          vehicleName: vehicle.name,
+          startDate,
+          pickupTime,
+          endDate: effectiveEndDate,
+          returnTime,
+          durationDays: rentalDays,
+          dailyRate: dailyPrice,
+          totalPrice: estimatedTotal,
+          serviceMode,
+          notes: notes.trim() || null,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        setFormError(json?.error || "Gagal menyimpan booking. Silakan coba lagi.");
+        return;
+      }
+
+      const bookingCode = json?.booking?.bookingCode || "";
+      setConfirmedCode(bookingCode);
+
+      const lines = [
+        `Halo Admin *Desaka Bali*,`,
+        `Saya ingin konfirmasi booking kendaraan berikut:`,
+        ``,
+        bookingCode ? `*No. Booking:* ${bookingCode}` : null,
+        ``,
+        `*Data Pemesan*`,
+        `• Nama: ${customerName.trim()}`,
+        `• No. WhatsApp: ${customerPhone.trim()}`,
+        ``,
+        `*Detail Kendaraan & Jadwal*`,
+        `• Unit: ${vehicle.name} (${vehicle.type})`,
+        `• Layanan: ${serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci / Self Drive"}`,
+        `• Pengantaran: ${startDate} • Jam ${pickupTime}`,
+        `• Pengembalian: ${effectiveEndDate} • Jam ${returnTime}`,
+        `• Durasi: ${rentalDays} hari`,
+        ``,
+        `*Lokasi Pengantaran*`,
+        `• Alamat: ${deliveryLocation.trim()}`,
+        mapsUrl.trim() ? `• Google Maps:` : null,
+        mapsUrl.trim() ? `${mapsUrl.trim()}` : null,
+        ``,
+        `*Estimasi Total:* ${formatRupiah(estimatedTotal)}`,
+        notes.trim() ? `*Catatan:* ${notes.trim()}` : null,
+        ``,
+        `Mohon konfirmasi ketersediaan unitnya. Terima kasih!`,
+      ].filter((line) => line !== null);
+
+      window.open(
+        `https://wa.me/6281339711438?text=${encodeURIComponent(lines.join("\n"))}`,
+        "_blank",
+        "noopener,noreferrer"
+      );
+    } catch {
+      setFormError("Terjadi kesalahan koneksi. Silakan coba lagi.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -107,7 +290,7 @@ export default function KendaraanDetailClient({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: Gallery, Info & Interactive Calendar */}
-            <div className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-7 xl:col-span-8 space-y-6">
               {/* Photo Gallery */}
               <div className="rounded-2xl overflow-hidden border border-[#E7E5E4] bg-white shadow-sm">
                 <div className="relative h-[280px] sm:h-[400px] bg-[#FEF9EC]">
@@ -199,15 +382,24 @@ export default function KendaraanDetailClient({
                 startDate={startDate}
                 endDate={endDate}
                 onChangeDates={(s, e) => {
-                  setStartDate(s);
-                  setEndDate(e);
+                  applyStartDate(s, e);
+                  if (e) {
+                    const { latestReturnTime } = getDateTimeConstraints(bookedRanges, totalUnits, e);
+                    if (latestReturnTime && returnTime > latestReturnTime) {
+                      const validRet = [...TIME_SLOTS].reverse().find((t) => t <= latestReturnTime);
+                      if (validRet) setReturnTime(validRet);
+                    }
+                  }
                 }}
               />
             </div>
 
-            {/* Right: Sticky Booking Summary */}
-            <aside className="lg:col-span-4 lg:sticky lg:top-24">
-              <div className="rounded-2xl border border-[#E7E5E4] bg-white p-6 shadow-md space-y-5">
+            {/* Right: Complete Booking Form */}
+            <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24">
+              <form
+                onSubmit={handleConfirmBooking}
+                className="rounded-2xl border border-[#E7E5E4] bg-white p-6 shadow-md space-y-5"
+              >
                 <div className="pb-4 border-b border-[#E7E5E4]/70">
                   <span className="text-[12px] font-medium text-[#57534E]">
                     Tarif Harian
@@ -225,41 +417,252 @@ export default function KendaraanDetailClient({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[12px] font-semibold text-[#1C1917]">
-                      Tanggal Mulai
-                    </span>
-                    <DatePickerField
-                      value={startDate}
-                      onChange={(val) => {
-                        setStartDate(val);
-                        if (endDate && val && endDate < val) setEndDate("");
-                      }}
-                      bookedRanges={bookedRanges}
-                      totalUnits={totalUnits}
-                      placeholder="Pilih mulai"
-                    />
+                {/* Mode Sewa: Lepas Kunci / Dengan Driver */}
+                {(selfDrivePrice > 0 || withDriverPrice > 0) && (
+                  <div className="space-y-2">
+                    <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#B45309]">
+                      Pilih Layanan Sewa
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {selfDrivePrice > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setServiceMode("self_drive")}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            serviceMode === "self_drive"
+                              ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
+                              : "border-[#E7E5E4] bg-white hover:border-[#EA580C]/50"
+                          }`}
+                        >
+                          <p className="text-[12px] font-bold text-[#1C1917]">Lepas Kunci</p>
+                          <p className="text-[11px] text-[#C2410C] font-semibold mt-0.5">
+                            {formatRupiah(selfDrivePrice)}/hari
+                          </p>
+                        </button>
+                      )}
+                      {withDriverPrice > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setServiceMode("with_driver")}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            serviceMode === "with_driver"
+                              ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
+                              : "border-[#E7E5E4] bg-white hover:border-[#EA580C]/50"
+                          }`}
+                        >
+                          <p className="text-[12px] font-bold text-[#1C1917]">Dengan Driver</p>
+                          <p className="text-[11px] text-[#C2410C] font-semibold mt-0.5">
+                            {formatRupiah(withDriverPrice)}/hari
+                          </p>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                )}
+
+                {/* Step 1: Data Customer */}
+                <div className="space-y-3">
+                  <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#B45309]">
+                    1. Data Pemesan
+                  </p>
+
+                  <label className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-[#1C1917]">
-                      Tanggal Selesai
+                      Nama Lengkap *
                     </span>
-                    <DatePickerField
-                      value={endDate}
-                      min={startDate || undefined}
-                      onChange={setEndDate}
-                      bookedRanges={bookedRanges}
-                      totalUnits={totalUnits}
-                      align="right"
-                      placeholder="Pilih selesai"
+                    <div className="relative">
+                      <User className="w-4 h-4 text-[#A8A29E] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Nama lengkap Anda"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E7E5E4] text-[13.5px] focus:outline-none focus:border-[#C2410C]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-[#1C1917]">
+                      No. Telepon / WhatsApp *
+                    </span>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-[#A8A29E] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        required
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="0812xxxxxxxx"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E7E5E4] text-[13.5px] focus:outline-none focus:border-[#C2410C]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-[#1C1917]">
+                      Alamat / Lokasi Pengiriman *
+                    </span>
+                    <div className="relative">
+                      <MapPin className="w-4 h-4 text-[#A8A29E] absolute left-3 top-3" />
+                      <textarea
+                        required
+                        rows={2}
+                        value={deliveryLocation}
+                        onChange={(e) => setDeliveryLocation(e.target.value)}
+                        placeholder="Contoh: Bandara Ngurah Rai / Nama Hotel & Alamat di Bali"
+                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E7E5E4] text-[13.5px] focus:outline-none focus:border-[#C2410C]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-[#1C1917]">
+                      Link Google Maps Pengiriman (Opsional)
+                    </span>
+                    <input
+                      type="url"
+                      value={mapsUrl}
+                      onChange={(e) => setMapsUrl(e.target.value)}
+                      placeholder="https://maps.app.goo.gl/... atau https://maps.google.com/..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E7E5E4] text-[13px] focus:outline-none focus:border-[#C2410C]"
                     />
-                  </div>
+                  </label>
                 </div>
 
+                {/* Step 2: Tanggal & Jam Sewa */}
+                <div className="space-y-3 pt-2 border-t border-[#E7E5E4]/60">
+                  <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#B45309]">
+                    2. Tanggal &amp; Jam Sewa
+                  </p>
+
+                  <div className="grid grid-cols-12 gap-2.5">
+                    <div className="col-span-7 flex flex-col gap-1">
+                      <span className="text-[12px] font-semibold text-[#1C1917]">
+                        Tanggal Mulai *
+                      </span>
+                      <DatePickerField
+                        value={startDate}
+                        onChange={(val) => applyStartDate(val)}
+                        bookedRanges={bookedRanges}
+                        totalUnits={totalUnits}
+                        placeholder="Pilih tanggal"
+                      />
+                    </div>
+                    <label className="col-span-5 flex flex-col gap-1">
+                      <span className="text-[12px] font-semibold text-[#1C1917]">
+                        Jam Antar
+                      </span>
+                      <div className="relative">
+                        <Clock className="w-3.5 h-3.5 text-[#57534E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <select
+                          value={pickupTime}
+                          onChange={(e) => setPickupTime(e.target.value)}
+                          className="w-full pl-8 pr-2 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-[13.5px] font-medium text-[#1C1917] focus:outline-none focus:border-[#C2410C]"
+                        >
+                          {TIME_SLOTS.map((t) => {
+                            const disabled = Boolean(
+                              startConstraints.earliestPickupTime &&
+                                t < startConstraints.earliestPickupTime
+                            );
+                            return (
+                              <option key={t} value={t} disabled={disabled}>
+                                {t}
+                                {disabled ? " (Belum kembali)" : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    </label>
+
+                    <div className="col-span-7 flex flex-col gap-1">
+                      <span className="text-[12px] font-semibold text-[#1C1917]">
+                        Tanggal Selesai *
+                      </span>
+                      <DatePickerField
+                        value={endDate}
+                        min={startDate || undefined}
+                        onChange={(val) => {
+                          setEndDate(val);
+                          if (val && startDate && val > startDate) {
+                            const { latestReturnTime } = getDateTimeConstraints(bookedRanges, totalUnits, val);
+                            if (latestReturnTime && returnTime > latestReturnTime) {
+                              const validRet = [...TIME_SLOTS].reverse().find((t) => t <= latestReturnTime);
+                              if (validRet) setReturnTime(validRet);
+                            }
+                          }
+                        }}
+                        bookedRanges={bookedRanges}
+                        totalUnits={totalUnits}
+                        placeholder="Pilih tanggal"
+                      />
+                    </div>
+                    <label className="col-span-5 flex flex-col gap-1">
+                      <span className="text-[12px] font-semibold text-[#1C1917]">
+                        Jam Kembali
+                      </span>
+                      <div className="relative">
+                        <Clock className="w-3.5 h-3.5 text-[#57534E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <select
+                          value={returnTime}
+                          onChange={(e) => setReturnTime(e.target.value)}
+                          className="w-full pl-8 pr-2 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-[13.5px] font-medium text-[#1C1917] focus:outline-none focus:border-[#C2410C]"
+                        >
+                          {TIME_SLOTS.map((t) => {
+                            const disabled = Boolean(
+                              endConstraints.latestReturnTime &&
+                                t > endConstraints.latestReturnTime
+                            );
+                            return (
+                              <option key={t} value={t} disabled={disabled}>
+                                {t}
+                                {disabled ? " (Bentrok)" : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    </label>
+                  </div>
+
+                  {(startConstraints.earliestPickupTime || endConstraints.latestReturnTime) && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800 space-y-0.5">
+                      {startConstraints.earliestPickupTime && (
+                        <p>
+                          Unit baru tersedia mulai jam{" "}
+                          <strong>{startConstraints.earliestPickupTime}</strong> di tanggal{" "}
+                          {startDate} (menunggu pengembalian penyewa sebelumnya).
+                        </p>
+                      )}
+                      {endConstraints.latestReturnTime && (
+                        <p>
+                          Maksimal jam kembali <strong>{endConstraints.latestReturnTime}</strong>{" "}
+                          di tanggal {endDate} karena ada jadwal sewa berikutnya.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-[#1C1917]">
+                      Catatan Tambahan (Opsional)
+                    </span>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Misal: nomor penerbangan atau request khusus"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E7E5E4] text-[13px] focus:outline-none focus:border-[#C2410C]"
+                    />
+                  </label>
+                </div>
+
+                {/* Summary */}
                 <div className="rounded-xl bg-[#FAF9F6] border border-[#E7E5E4]/80 p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between text-[13px] text-[#57534E]">
-                    <span>Durasi Sewa</span>
+                    <span>Lama Sewa</span>
                     <span className="font-semibold text-[#1C1917]">
                       {rentalDays} hari
                     </span>
@@ -272,15 +675,34 @@ export default function KendaraanDetailClient({
                   </div>
                 </div>
 
+                {formError && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-[12.5px] text-rose-700">
+                    {formError}
+                  </div>
+                )}
+
+                {confirmedCode && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 text-[12.5px] text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>
+                      Booking <strong>{confirmedCode}</strong> berhasil dikirim ke sistem admin! Silakan lanjutkan konfirmasi di WhatsApp.
+                    </span>
+                  </div>
+                )}
+
                 <button
-                  type="button"
-                  onClick={handleWhatsAppBooking}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#C2410C] text-white text-[14px] font-semibold hover:bg-[#9A3412] transition-colors cursor-pointer shadow-sm"
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#C2410C] text-white text-[14px] font-semibold hover:bg-[#9A3412] disabled:opacity-60 transition-colors cursor-pointer shadow-sm"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Book Vehicle via WhatsApp</span>
+                  <span>
+                    {submitting
+                      ? "Mengirim Booking..."
+                      : "Konfirmasi & Booking via WhatsApp"}
+                  </span>
                 </button>
-              </div>
+              </form>
             </aside>
           </div>
         </div>

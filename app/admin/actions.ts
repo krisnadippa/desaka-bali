@@ -2,9 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth-helper";
+import { requireAdmin, requireStaffAdmin, requireSuperAdmin } from "@/lib/auth-helper";
 import { listContracts, updateContract } from "@/lib/rental-storage";
+import { createBooking, listBookings, updateBooking } from "@/lib/booking-storage";
+import { deriveInvoicePaymentSummary } from "@/lib/booking-sync";
 import { calculateRentalFinancials } from "@/lib/rental-agreement";
+import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { z } from "zod";
 import { TourPackageSchema } from "@/lib/validations/package";
 import { InvoiceSchema } from "@/lib/validations/invoice";
@@ -29,7 +32,7 @@ async function handleError(error: any, defaultMessage: string) {
 
 // --- Tour Packages ---
 export async function saveTourPackage(rawData: any) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     const data = TourPackageSchema.parse(rawData);
     const isNew = !data.id || data.id === "new";
@@ -63,7 +66,7 @@ export async function saveTourPackage(rawData: any) {
 }
 
 export async function deleteTourPackage(id: string) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     await prisma.tourPackage.delete({ where: { id } });
     revalidatePath("/admin/packages");
@@ -76,7 +79,7 @@ export async function deleteTourPackage(id: string) {
 
 // --- Accommodations ---
 export async function saveAccommodation(rawData: any) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     const data = AccommodationSchema.parse(rawData);
     const isNew = !data.id || data.id === "new";
@@ -108,7 +111,7 @@ export async function saveAccommodation(rawData: any) {
 }
 
 export async function deleteAccommodation(id: string) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     await prisma.accommodation.delete({ where: { id } });
     revalidatePath("/admin/accommodations");
@@ -121,7 +124,7 @@ export async function deleteAccommodation(id: string) {
 
 // --- Vehicles ---
 export async function saveVehicle(rawData: any) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     const data = VehicleSchema.parse(rawData);
     const isNew = !data.id || data.id === "new";
@@ -159,7 +162,7 @@ export async function saveVehicle(rawData: any) {
 }
 
 export async function deleteVehicle(id: string) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     await prisma.vehicle.delete({ where: { id } });
     revalidatePath("/admin/vehicles");
@@ -173,7 +176,7 @@ export async function deleteVehicle(id: string) {
 
 // --- Gallery ---
 export async function saveGalleryItem(rawData: any) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     const isNew = !rawData.id || rawData.id === "new";
     const dbData = {
@@ -198,7 +201,7 @@ export async function saveGalleryItem(rawData: any) {
 }
 
 export async function deleteGalleryItem(id: string) {
-  await requireAdmin();
+  await requireSuperAdmin();
   try {
     await prisma.galleryItem.delete({ where: { id } });
     revalidatePath("/admin/gallery");
@@ -211,7 +214,7 @@ export async function deleteGalleryItem(id: string) {
 
 // --- Invoices ---
 export async function saveInvoice(rawData: any) {
-  await requireAdmin();
+  await requireStaffAdmin();
   try {
     const data = InvoiceSchema.parse(rawData);
     const isNew = !rawData.id || rawData.id === "new" || rawData.id === "";
@@ -271,11 +274,99 @@ export async function saveInvoice(rawData: any) {
       revalidatePath("/admin/invoice/list");
     }
 
-    // Sync with existing Agreement if this invoice has a Kendaraan item and is already linked
+    // Sync with Booking & Agreement (status, payment, and cancellation)
+    const paySummary = deriveInvoicePaymentSummary({
+      status: data.status,
+      paymentType: rawData.paymentType,
+      dpAmount: data.dpAmount,
+      paidFull: data.paidFull,
+      paidRemainingAmount: data.paidRemainingAmount,
+      grandTotal: data.grandTotal,
+    });
+
     const vehicleItem = (rawData.items || []).find(
       (item: any) => (item.type || item.itemType) === "Kendaraan"
     );
-    if (vehicleItem && savedId) {
+    const deliveryFee = (rawData.items || [])
+      .filter((item: any) => (item.type || item.itemType) === "Ongkir")
+      .reduce(
+        (sum: number, item: any) =>
+          sum + (Number(item.subtotal) || Number(item.price) * Number(item.quantity) || 0),
+        0
+      );
+
+    const vehicleServiceMode = vehicleItem
+      ? extractDriverModeFromDescription(vehicleItem.description)
+      : "self_drive";
+
+    if (savedId) {
+      const existingBookings = await listBookings();
+      const matchedBooking = existingBookings.find(
+        (b) =>
+          b.invoiceId === savedId ||
+          b.bookingCode === data.invoiceNumber ||
+          b.invoiceNumber === data.invoiceNumber
+      );
+
+      if (matchedBooking) {
+        await updateBooking(matchedBooking.id, {
+          status: paySummary.isCancelled ? "Cancelled" : matchedBooking.status,
+          paymentStatus: paySummary.paymentStatus,
+          paidAmount: paySummary.paidAmount,
+          serviceMode: vehicleItem ? vehicleServiceMode : matchedBooking.serviceMode,
+          deliveryLocation:
+            rawData.deliveryLocation?.trim() || matchedBooking.deliveryLocation,
+          mapsUrl:
+            rawData.mapsUrl !== undefined
+              ? rawData.mapsUrl?.trim() || null
+              : matchedBooking.mapsUrl,
+          startDate: rawData.rentalStartDate || matchedBooking.startDate,
+          endDate: rawData.rentalEndDate || matchedBooking.endDate,
+          pickupTime: rawData.pickupTime || matchedBooking.pickupTime,
+          returnTime: rawData.returnTime || matchedBooking.returnTime,
+          invoiceId: savedId,
+          invoiceNumber: data.invoiceNumber,
+        });
+      } else if (vehicleItem && !paySummary.isCancelled) {
+        const startIso =
+          rawData.rentalStartDate || invoiceData.invoiceDate.toISOString().split("T")[0];
+        const qty = Math.max(1, Number(vehicleItem.quantity || 1));
+        let endIso =
+          rawData.rentalEndDate || invoiceData.dueDate.toISOString().split("T")[0];
+        if (endIso <= startIso) {
+          const endObj = new Date(`${startIso}T12:00:00.000Z`);
+          endObj.setUTCDate(endObj.getUTCDate() + qty);
+          endIso = endObj.toISOString().split("T")[0];
+        }
+        const matchedVeh = await prisma.vehicle.findFirst({
+          where: { name: vehicleItem.name || vehicleItem.itemName || "" },
+        });
+        await createBooking({
+          bookingCode: data.invoiceNumber,
+          status: "Approved",
+          paymentStatus: paySummary.paymentStatus,
+          paidAmount: paySummary.paidAmount,
+          serviceMode: vehicleServiceMode,
+          customerName: data.customerName,
+          customerPhone: data.customerPhone || "-",
+          deliveryLocation:
+            rawData.deliveryLocation?.trim() || rawData.notes?.trim() || "Sesuai kesepakatan",
+          mapsUrl: rawData.mapsUrl?.trim() || null,
+          vehicleId: (matchedVeh as any)?.id || "",
+          vehicleName: vehicleItem.name || vehicleItem.itemName || "",
+          startDate: startIso,
+          pickupTime: rawData.pickupTime || "09:00",
+          endDate: endIso,
+          returnTime: rawData.returnTime || "09:00",
+          durationDays: qty,
+          dailyRate: Number(vehicleItem.price || 0),
+          totalPrice: Number(data.grandTotal || vehicleItem.subtotal || 0),
+          notes: rawData.notes?.trim() || null,
+          invoiceId: savedId,
+          invoiceNumber: data.invoiceNumber,
+        });
+      }
+
       const { list } = await listContracts({ all: true });
       const linked = list.find(
         (c) =>
@@ -283,25 +374,32 @@ export async function saveInvoice(rawData: any) {
           c.data.invoiceNumber === data.invoiceNumber
       );
       if (linked) {
-        const nextDailyRate = Number(vehicleItem.price ?? linked.data.dailyRate ?? 0);
-        const nextDays = Math.max(1, Number(vehicleItem.quantity ?? linked.data.durationDays ?? 1));
+        const extractedPlate = vehicleItem
+          ? extractPlateFromDescription(vehicleItem.description)
+          : "";
+        const nextDailyRate = vehicleItem
+          ? Number(vehicleItem.price ?? linked.data.dailyRate ?? 0)
+          : linked.data.dailyRate;
+        const nextDays = vehicleItem
+          ? Math.max(1, Number(vehicleItem.quantity ?? linked.data.durationDays ?? 1))
+          : linked.data.durationDays;
         const nextDiscount = Number(data.discount ?? linked.data.discount ?? 0);
-        const statusLower = String(data.status || "").toLowerCase();
-        const isPaidFull =
-          Boolean(data.paidFull) || statusLower === "paid" || statusLower === "lunas";
-        const nextPaidNow = isPaidFull
-          ? Number(data.grandTotal || 0) || Math.max(0, nextDailyRate * nextDays - nextDiscount)
-          : rawData.paymentType === "DP"
-            ? Number(data.dpAmount ?? 0) + Number(data.paidRemainingAmount ?? 0)
-            : linked.data.amountPaidNow;
+        const nextAdditionalCharge = deliveryFee > 0 ? deliveryFee : linked.data.additionalCharge || 0;
+        const nextPaidNow =
+          paySummary.paymentStatus === "Paid"
+            ? Number(data.grandTotal || 0) ||
+              Math.max(0, nextDailyRate * nextDays + nextAdditionalCharge - nextDiscount)
+            : paySummary.paymentStatus === "DP" || paySummary.isCancelled
+              ? paySummary.paidAmount
+              : linked.data.amountPaidNow;
 
         const financials = calculateRentalFinancials({
-          startDate: linked.data.startDate,
-          startTime: linked.data.startTime,
-          endDate: linked.data.endDate,
-          endTime: linked.data.endTime,
+          startDate: rawData.rentalStartDate || linked.data.startDate,
+          startTime: rawData.pickupTime || linked.data.startTime,
+          endDate: rawData.rentalEndDate || linked.data.endDate,
+          endTime: rawData.returnTime || linked.data.endTime,
           dailyRate: nextDailyRate,
-          additionalCharge: linked.data.additionalCharge || 0,
+          additionalCharge: nextAdditionalCharge,
           discount: nextDiscount,
           deposit: linked.data.deposit || 0,
           amountPaidNow: nextPaidNow,
@@ -314,16 +412,36 @@ export async function saveInvoice(rawData: any) {
           renterName: data.customerName || linked.data.renterName,
           phone: data.customerPhone ?? linked.data.phone,
           email: data.customerEmail ?? linked.data.email,
-          vehicleName: vehicleItem.name || vehicleItem.itemName || linked.data.vehicleName,
+          deliveryLocation:
+            rawData.deliveryLocation?.trim() || linked.data.deliveryLocation,
+          address: linked.data.address || rawData.deliveryLocation?.trim() || "",
+          mapsUrl:
+            rawData.mapsUrl !== undefined
+              ? rawData.mapsUrl?.trim() || ""
+              : linked.data.mapsUrl,
+          startDate: rawData.rentalStartDate || linked.data.startDate,
+          endDate: rawData.rentalEndDate || linked.data.endDate,
+          startTime: rawData.pickupTime || linked.data.startTime,
+          endTime: rawData.returnTime || linked.data.endTime,
+          vehicleName:
+            (vehicleItem ? vehicleItem.name || vehicleItem.itemName : undefined) ||
+            linked.data.vehicleName,
+          policeNumber: extractedPlate || linked.data.policeNumber,
           dailyRate: nextDailyRate,
+          additionalCharge: nextAdditionalCharge,
           discount: nextDiscount,
           amountPaidNow: nextPaidNow,
+          cancelled: paySummary.isCancelled,
           ...financials,
         });
       }
     }
 
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/bookings/schedule");
     revalidatePath("/admin/agreement");
+    revalidatePath("/admin/reports");
+    revalidatePath("/kendaraan");
     return savedResult || { id: savedId, invoiceNumber: data.invoiceNumber };
   } catch (error) {
     return handleError(error, "Gagal menyimpan invoice");
@@ -331,7 +449,7 @@ export async function saveInvoice(rawData: any) {
 }
 
 export async function deleteInvoice(id: string) {
-  await requireAdmin();
+  await requireStaffAdmin();
   try {
     await prisma.invoice.delete({ where: { id } });
     revalidatePath("/admin/invoice/list");
@@ -341,13 +459,26 @@ export async function deleteInvoice(id: string) {
 }
 
 export async function getInvoiceById(id: string) {
-  await requireAdmin();
+  await requireStaffAdmin();
   try {
-    const invoice = await prisma.invoice.findUnique({
+    const invoice: any = await prisma.invoice.findUnique({
       where: { id },
       include: { items: true, expenses: true },
     });
-    return invoice;
+    if (!invoice) return null;
+    const allBookings = await listBookings();
+    const linked = allBookings.find(
+      (b) => b.invoiceId === invoice.id || b.invoiceNumber === invoice.invoiceNumber
+    );
+    return {
+      ...invoice,
+      deliveryLocation: linked?.deliveryLocation || "",
+      mapsUrl: linked?.mapsUrl || "",
+      rentalStartDate: linked?.startDate || "",
+      rentalEndDate: linked?.endDate || "",
+      pickupTime: linked?.pickupTime || "09:00",
+      returnTime: linked?.returnTime || "09:00",
+    };
   } catch (error) {
     return handleError(error, "Gagal mengambil data invoice");
   }
@@ -355,7 +486,7 @@ export async function getInvoiceById(id: string) {
 
 // --- Expenses ---
 export async function saveExpense(rawData: any) {
-  await requireAdmin();
+  await requireStaffAdmin();
   try {
     const data = ExpenseSchema.parse(rawData);
     const isNew = !rawData.id || String(rawData.id).length < 10;
@@ -400,7 +531,7 @@ export async function saveExpense(rawData: any) {
 }
 
 export async function deleteExpense(id: string, invoiceId: string) {
-  await requireAdmin();
+  await requireStaffAdmin();
   try {
     await prisma.expense.delete({ where: { id } });
     

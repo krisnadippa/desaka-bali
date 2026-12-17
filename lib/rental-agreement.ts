@@ -23,10 +23,12 @@ export interface RentalFormData {
   email: string;
   address: string;
 
-  // Data Kendaraan
+  // Data Kendaraan & Pengantaran
   vehicleId: string;
   vehicleName: string;
   policeNumber: string;
+  deliveryLocation?: string;
+  mapsUrl?: string;
 
   // Jadwal Sewa
   startDate: string;
@@ -55,6 +57,7 @@ export interface RentalFormData {
   vehicleType: VehicleFuelType;
   fuelLevel: number;
   checklist: ChecklistItem[];
+  rentalRules?: string[];
 
   // Dokumen & Tanda Tangan
   signatureRental: string;
@@ -66,6 +69,8 @@ export interface RentalFormData {
   invoiceId?: string;
   invoiceNumber: string;
   dashboardVersion: string;
+  returned?: boolean;
+  cancelled?: boolean;
 }
 
 export interface RentalContractRecord {
@@ -80,6 +85,15 @@ export const DEFAULT_CHECKLIST: ChecklistItem[] = [
   { id: "charging-cable", label: "Kabel Charging", checked: false },
   { id: "jack-wrench", label: "Dongkrak & Kunci Roda", checked: true },
   { id: "spare-tire", label: "Ban Serep", checked: true },
+];
+
+export const DEFAULT_RENTAL_RULES: string[] = [
+  "Penyewa wajib memiliki SIM A / SIM C yang masih berlaku dan identitas asli (KTP/Passport) sebagai jaminan verifikasi.",
+  "Kendaraan hanya boleh digunakan di area yang disepakati dan dilarang keras digunakan untuk tindak melanggar hukum atau balap liar.",
+  "Dilarang memindahtangankan, menggadaikan, atau menyewakan kembali kendaraan kepada pihak ketiga tanpa persetujuan tertulis dari Desaka.",
+  "Keterlambatan pengembalian kendaraan dikenakan biaya overtime sesuai tarif yang berlaku per jam/hari.",
+  "Kerusakan bodi, kelengkapan, maupun kehilangan akibat kelalaian penyewa menjadi tanggung jawab penuh penyewa.",
+  "Level BBM / baterai saat pengembalian wajib sama dengan kondisi saat serah terima awal.",
 ];
 
 export function generateContractId(): string {
@@ -119,6 +133,8 @@ export function createDefaultRentalFormData(): RentalFormData {
     vehicleId: "",
     vehicleName: "",
     policeNumber: "",
+    deliveryLocation: "",
+    mapsUrl: "",
 
     startDate: fmt(today),
     startTime: "09:00",
@@ -144,6 +160,7 @@ export function createDefaultRentalFormData(): RentalFormData {
     vehicleType: "petrol",
     fuelLevel: 100,
     checklist: DEFAULT_CHECKLIST.map((item) => ({ ...item })),
+    rentalRules: [...DEFAULT_RENTAL_RULES],
 
     signatureRental: "",
     signatureRenter: "",

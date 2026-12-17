@@ -204,3 +204,27 @@ model RentalContract {
   @@index([expiresAt, createdAt(sort: Desc)])
   @@map("rental_contracts")
 }
+
+model Booking {
+  id               String   @id @default(cuid())
+  bookingCode      String   @unique
+  customerName     String
+  customerPhone    String
+  deliveryLocation String
+  mapsUrl          String?
+  vehicleId        String
+  vehicleName      String
+  startDate        String
+  pickupTime       String
+  endDate          String
+  returnTime       String
+  durationDays     Int      @default(1)
+  dailyRate        Float
+  totalPrice       Float
+  notes            String?
+  status           String   @default("Pending")
+  invoiceId        String?
+  invoiceNumber    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}

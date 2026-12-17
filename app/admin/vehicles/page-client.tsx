@@ -7,6 +7,7 @@ import Button from "@/components/admin/Button";
 import Modal from "@/components/admin/Modal";
 import { Input, Select, Textarea, CurrencyInput } from "@/components/admin/FormFields";
 import { Vehicle, formatRupiah } from "@/lib/admin-data";
+import { parseVehicleMeta, serializeVehiclePriceSettings } from "@/lib/vehicle-meta";
 import Image from "next/image";
 import { saveVehicle, deleteVehicle } from "../actions";
 import { uploadImage } from "../upload-action";
@@ -89,15 +90,14 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [form, setForm] = useState<Partial<Vehicle>>(defaultForm);
+  const [plateNumbers, setPlateNumbers] = useState<string[]>([""]);
+  const [monthlyPrice, setMonthlyPrice] = useState<number>(0);
   const [facilitiesText, setFacilitiesText] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const getDisplayPrice = (veh: any) => {
-    let settings: any[] = [];
-    try {
-      settings = typeof veh.priceSettings === 'string' ? JSON.parse(veh.priceSettings) : (veh.priceSettings || []);
-    } catch(e) {}
-    
+    const { locationSettings: settings } = parseVehicleMeta(veh.priceSettings);
+
     if (settings.length > 0) {
       const discountedPrices = settings.flatMap((s: any) => {
         const disc = s.discount || 0;
@@ -118,15 +118,37 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
     return matchSearch && matchLocation;
   });
 
-  const openCreate = () => { setEditing(null); setForm(defaultForm); setFacilitiesText(""); setModalOpen(true); };
-  const openEdit = (v: Vehicle) => { setEditing(v); setForm({ ...v }); setFacilitiesText((v.facilities || []).join(", ")); setModalOpen(true); };
+  const openCreate = () => {
+    setEditing(null);
+    setForm(defaultForm);
+    setPlateNumbers([""]);
+    setMonthlyPrice(0);
+    setFacilitiesText("");
+    setModalOpen(true);
+  };
+  const openEdit = (v: Vehicle) => {
+    setEditing(v);
+    setForm({ ...v });
+    const meta = parseVehicleMeta(v.priceSettings);
+    const units = Math.max(1, Number(v.totalUnits || 1));
+    const paddedPlates = Array.from({ length: units }, (_, i) => meta.plateNumbers[i] || "");
+    setPlateNumbers(paddedPlates);
+    setMonthlyPrice(meta.monthlyPrice || 0);
+    setFacilitiesText((v.facilities || []).join(", "));
+    setModalOpen(true);
+  };
+
+  const handleUnitsChange = (nextUnitsRaw: number) => {
+    const nextUnits = Math.max(1, nextUnitsRaw || 1);
+    setForm((p) => ({ ...p, totalUnits: nextUnits }));
+    setPlateNumbers((prev) =>
+      Array.from({ length: nextUnits }, (_, i) => prev[i] || "")
+    );
+  };
 
   const handleSave = async () => {
-    let settingsList: any[] = [];
-    try {
-      settingsList = typeof form.priceSettings === 'string' ? JSON.parse(form.priceSettings) : (form.priceSettings || []);
-    } catch(e) {}
-    
+    const { locationSettings: settingsList } = parseVehicleMeta(form.priceSettings);
+
     let calculatedMinPrice = form.pricePerDay || 0;
     if (settingsList.length > 0) {
       const prices = settingsList.flatMap((s: any) => [s.priceSelfDrive, s.priceWithDriver].filter(p => p > 0));
@@ -140,6 +162,15 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
       return setting ? setting.isActive !== false : true;
     });
     const calculatedStatus = isAnyActive ? "Active" : "Inactive";
+    const unitsCount = Math.max(1, Number(form.totalUnits || 1));
+    const cleanedPlates = plateNumbers
+      .slice(0, unitsCount)
+      .map((p) => p.trim().toUpperCase())
+      .filter(Boolean);
+    const serializedPriceSettings = serializeVehiclePriceSettings(settingsList, {
+      plateNumbers: cleanedPlates,
+      monthlyPrice: Number(monthlyPrice || 0),
+    });
 
     const veh = {
       ...(editing ? { id: editing.id } : {}),
@@ -149,13 +180,14 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
       brand: form.brand || "",
       locations: form.locations || ["Bali"],
       capacity: form.capacity || 4,
+      totalUnits: unitsCount,
       pricePerDay: calculatedMinPrice,
       discount: form.discount || 0,
       driverIncluded: form.driverIncluded || false,
       description: form.description || "",
       imageUrl: form.imageUrl || "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=600",
       status: calculatedStatus,
-      priceSettings: form.priceSettings || null,
+      priceSettings: serializedPriceSettings,
       facilities: facilitiesText.split(",").map((f) => f.trim()).filter(Boolean),
     };
 
@@ -245,6 +277,22 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                 <span className="flex items-center gap-1"><Users size={12} /> {veh.capacity} org</span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">{veh.totalUnits || 1} unit</span>
               </div>
+              {(() => {
+                const meta = parseVehicleMeta(veh.priceSettings);
+                return (
+                  <>
+                    {meta.plateNumbers.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {meta.plateNumbers.map((plate) => (
+                          <span key={plate} className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                            {plate}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               
               <p className="text-[12.5px] text-slate-500 line-clamp-2">{veh.description}</p>
               
@@ -268,7 +316,13 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                   <p className="text-[15px] font-bold text-orange-600 flex items-center gap-1.5">
                     Mulai {formatRupiah(getDisplayPrice(veh))}
                   </p>
-                  <p className="text-[10.5px] text-slate-400">per hari</p>
+                  <p className="text-[10.5px] text-slate-400">
+                    per hari
+                    {(() => {
+                      const mp = parseVehicleMeta(veh.priceSettings).monthlyPrice;
+                      return mp > 0 ? ` • ${formatRupiah(mp)}/bln` : "";
+                    })()}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => openEdit(veh)} className="p-1.5 rounded-lg hover:bg-orange-50 text-slate-400 hover:text-orange-600 transition-colors">
@@ -290,7 +344,34 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
           <Select label="Tipe Kendaraan" id="veh-type" options={typeOptions} value={(form as any).vehicleType || (form as any).type || "Car"} onChange={(e) => setForm((p) => ({ ...p, vehicleType: e.target.value }))} />
           <Input label="Brand" placeholder="Toyota, Honda, dll" value={form.brand || ""} onChange={(e) => setForm((p) => ({ ...p, brand: e.target.value }))} id="veh-brand" />
           <Input label="Kapasitas Penumpang" type="number" value={form.capacity || ""} onChange={(e) => setForm((p) => ({ ...p, capacity: Number(e.target.value) }))} id="veh-capacity" />
-          <Input label="Jumlah Unit (Stok)" type="number" min={1} value={form.totalUnits ?? 1} onChange={(e) => setForm((p) => ({ ...p, totalUnits: Math.max(1, Number(e.target.value) || 1) }))} id="veh-units" />
+          <Input label="Jumlah Unit (Stok)" type="number" min={1} value={form.totalUnits ?? 1} onChange={(e) => handleUnitsChange(Number(e.target.value))} id="veh-units" />
+          <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[12.5px] font-semibold text-slate-700">
+                Nomor Plat Kendaraan ({plateNumbers.length} Unit)
+              </label>
+              <span className="text-[11px] text-slate-400">Hanya tampil di Admin, Invoice & Agreement</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {plateNumbers.map((plate, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500 w-12 shrink-0">
+                    Unit {idx + 1}
+                  </span>
+                  <input
+                    type="text"
+                    value={plate}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      setPlateNumbers((prev) => prev.map((p, i) => (i === idx ? val : p)));
+                    }}
+                    placeholder={`Contoh: DK ${1234 + idx} AB`}
+                    className="w-full px-3 py-2 text-[13px] font-mono uppercase border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
           <div className="sm:col-span-2">
             <label className="block text-[13px] font-medium text-slate-700 mb-1.5">Lokasi (Bisa pilih lebih dari satu)</label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg max-h-40 overflow-y-auto">
@@ -319,14 +400,20 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
           
           {/* Location Pricing Grid */}
           <div className="sm:col-span-2 border-t border-slate-200 pt-5 mt-4">
-            <h3 className="text-[14px] font-bold text-slate-800 mb-1">Pengaturan Harga & Diskon per Lokasi</h3>
-            <p className="text-[11.5px] text-slate-400 mb-4">Tentukan tarif sewa harian dan diskon khusus untuk masing-masing kota destinasi.</p>
+            <h3 className="text-[14px] font-bold text-slate-800 mb-1">Pengaturan Harga & Diskon</h3>
+            <p className="text-[11.5px] text-slate-400 mb-4">Tentukan tarif sewa bulanan, tarif harian per lokasi, dan diskon khusus.</p>
+
+            <div className="mb-4 p-4 bg-orange-50/50 border border-orange-200/70 rounded-xl">
+              <CurrencyInput
+                label="Harga Sewa Bulanan (Rp / Bulan)"
+                value={monthlyPrice}
+                onChange={(val) => setMonthlyPrice(val)}
+              />
+            </div>
+
             <div className="space-y-4">
               {(form.locations || []).map((loc) => {
-                let settingsList: any[] = [];
-                try {
-                  settingsList = typeof form.priceSettings === 'string' ? JSON.parse(form.priceSettings) : (form.priceSettings || []);
-                } catch(e) {}
+                const { locationSettings: settingsList } = parseVehicleMeta(form.priceSettings);
                 const setting = settingsList.find((s: any) => s.location === loc) || { location: loc, priceWithDriver: 0, priceSelfDrive: 0, discount: 0, isActive: true };
                 return (
                   <div key={loc} className="p-4 bg-slate-50/50 border border-slate-200 rounded-xl hover:border-slate-300 transition-colors shadow-sm">
