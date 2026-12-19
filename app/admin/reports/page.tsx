@@ -4,7 +4,7 @@ import { listContracts } from "@/lib/rental-storage";
 import { parseVehicleMeta } from "@/lib/vehicle-meta";
 import ReportsClient from "./page-client";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic"; // sync local invoices
 
 export default async function ReportsPage() {
   const [invoices, vehiclesRaw, contractsRes] = await Promise.all([

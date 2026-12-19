@@ -207,9 +207,19 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
               </tr>
               {data.additionalCharge > 0 && (
                 <tr>
-                  <td className="px-4 py-2">Biaya Tambahan</td>
+                  <td className="px-4 py-2">Biaya Tambahan / Ongkir</td>
                   <td className="px-4 py-2 text-right font-medium tabular-nums">
                     {formatIDR(data.additionalCharge)}
+                  </td>
+                </tr>
+              )}
+              {(data.lateFee || 0) > 0 && (
+                <tr>
+                  <td className="px-4 py-2 text-rose-700 font-medium">
+                    Biaya Keterlambatan (Overtime){data.lateNote ? ` — ${data.lateNote}` : ""}
+                  </td>
+                  <td className="px-4 py-2 text-right font-semibold text-rose-700 tabular-nums">
+                    {formatIDR(data.lateFee || 0)}
                   </td>
                 </tr>
               )}

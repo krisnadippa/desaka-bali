@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatRupiah, formatCurrency, Invoice, formatDate } from "@/lib/admin-data";
 import InvoicePrint from "@/components/admin/InvoicePrint";
 import Button from "@/components/admin/Button";
 import { StatusBadge } from "@/components/admin/Badge";
 import { CurrencyInput } from "@/components/admin/FormFields";
 import Modal from "@/components/admin/Modal";
-import { Printer, Download, ArrowLeft, CheckCircle, Eye, EyeOff } from "lucide-react";
+import { Printer, Download, ArrowLeft, CheckCircle, Eye, EyeOff, AlertTriangle, FileSignature } from "lucide-react";
 import Link from "next/link";
 import StatusModal from "@/components/admin/StatusModal";
 import { saveInvoice } from "../../actions";
 
 export default function InvoiceDetailClient({ initialData }: { initialData: any }) {
   const [invoice, setInvoice] = useState<any>(initialData);
+
+  useEffect(() => {
+    setInvoice(initialData);
+  }, [initialData]);
   const [confirmLunas, setConfirmLunas] = useState(false);
   const [lunasDone, setLunasDone] = useState(false);
   const [showExpense, setShowExpense] = useState(false);
@@ -213,6 +217,42 @@ export default function InvoiceDetailClient({ initialData }: { initialData: any 
           </Button>
         </div>
       </div>
+
+      {(() => {
+        const lateItems = (invoice.items || []).filter(
+          (it: any) => it.type === "Denda" || it.itemType === "Denda"
+        );
+        const lateFeeTotal =
+          lateItems.reduce((sum: number, it: any) => sum + Number(it.subtotal || it.price || 0), 0) ||
+          Number(invoice.pendingLateFee || 0);
+        if (lateFeeTotal <= 0) return null;
+        const lateDesc =
+          invoice.lateNote ||
+          lateItems[0]?.description ||
+          "Denda keterlambatan pengembalian unit";
+        return (
+          <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className="text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[13px] font-bold text-rose-800">
+                  Denda Keterlambatan: {formatCurrency(lateFeeTotal, invoice.currency)}
+                </p>
+                <p className="text-[12px] text-rose-600 mt-0.5">{lateDesc}</p>
+              </div>
+            </div>
+            {invoice.contractId && (
+              <Link
+                href={`/admin/agreement?edit=${encodeURIComponent(invoice.contractId)}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-[12px] font-semibold text-rose-700 hover:bg-rose-100 transition-colors shrink-0"
+              >
+                <FileSignature size={13} />
+                Lihat Agreement
+              </Link>
+            )}
+          </div>
+        );
+      })()}
 
       {lunasDone && (
         <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-[13px] text-green-700 font-medium no-print">

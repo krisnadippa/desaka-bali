@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
-import { isDatabaseEnabled } from "@/lib/prisma";
+import prisma, { isDatabaseEnabled } from "@/lib/prisma";
 import { listBookings } from "@/lib/booking-storage";
+import { calculateRentalFinancials } from "@/lib/rental-agreement";
 import { getContractById, listContracts, updateContract } from "@/lib/rental-storage";
 
 async function isAdminSession(): Promise<boolean> {
@@ -63,6 +65,7 @@ export async function GET() {
         vehicleName: c.data.vehicleName || "-",
         endDate: c.data.endDate,
         endTime: c.data.endTime || "09:00",
+        dailyRate: Number(c.data.dailyRate || 0),
         phone: c.data.phone || "",
       }));
 
@@ -107,12 +110,151 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Kontrak tidak ditemukan" }, { status: 404 });
     }
 
-    await updateContract(contractId, {
-      ...existing.data,
-      returned: true,
+    let nextReturned = true;
+    let lateFee = 0;
+    let lateNote = "";
+    try {
+      const body = await request.json();
+      if (typeof body?.returned === "boolean") {
+        nextReturned = body.returned;
+      }
+      if (Number(body?.lateFee) > 0) {
+        lateFee = Math.round(Number(body.lateFee));
+      }
+      if (body?.lateNote) {
+        lateNote = String(body.lateNote).trim();
+      }
+    } catch {
+      // empty body defaults to returned: true
+    }
+
+    const d = existing.data;
+    const nextLateFee =
+      nextReturned && lateFee > 0
+        ? (Number(d.lateFee) || 0) + lateFee
+        : Number(d.lateFee) || 0;
+    const nextLateNote =
+      nextReturned && lateFee > 0
+        ? lateNote || d.lateNote || "Overtime"
+        : d.lateNote || "";
+
+    const financials = calculateRentalFinancials({
+      startDate: d.startDate,
+      startTime: d.startTime,
+      endDate: d.endDate,
+      endTime: d.endTime,
+      dailyRate: Number(d.dailyRate) || 0,
+      additionalCharge: Number(d.additionalCharge) || 0,
+      lateFee: nextLateFee,
+      discount: Number(d.discount) || 0,
+      deposit: Number(d.deposit) || 0,
+      amountPaidNow: Number(d.amountPaidNow) || 0,
     });
 
-    return NextResponse.json({ success: true });
+    await updateContract(contractId, {
+      ...d,
+      returned: nextReturned,
+      lateFee: nextLateFee,
+      lateNote: nextLateNote,
+      ...financials,
+    });
+
+    // Sync late fee into linked Invoice if lateFee > 0
+    if (nextReturned && lateFee > 0) {
+      const allInvoices: any[] = await prisma.invoice.findMany({
+        include: { items: true },
+      });
+      const linkedInv = allInvoices.find(
+        (inv) =>
+          (d.invoiceId && inv.id === d.invoiceId) ||
+          (d.invoiceNumber && inv.invoiceNumber === d.invoiceNumber)
+      );
+
+      if (linkedInv) {
+        const oldGrandTotal = Number(linkedInv.grandTotal || 0);
+        const oldSubtotal = Number(linkedInv.subtotal || 0);
+        const totalExpense = Number(linkedInv.totalExpense || 0);
+        const newSubtotal = oldSubtotal + lateFee;
+        const newGrandTotal = oldGrandTotal + lateFee;
+        const statusLower = String(linkedInv.status || "").toLowerCase();
+        const wasPaid =
+          Boolean(linkedInv.paidFull) || statusLower === "paid" || statusLower === "lunas";
+        const alreadyPaid = wasPaid
+          ? oldGrandTotal
+          : Number(linkedInv.dpAmount || 0) + Number(linkedInv.paidRemainingAmount || 0);
+        const newRemaining = Math.max(0, newGrandTotal - alreadyPaid);
+        const newStatus =
+          newRemaining === 0
+            ? "Paid"
+            : alreadyPaid > 0
+              ? "DP"
+              : linkedInv.status || "Pending";
+
+        const lateItem = {
+          id: `late-${Date.now()}`,
+          type: "Denda",
+          name: "Biaya Keterlambatan (Overtime)",
+          description: lateNote || "Denda keterlambatan pengembalian unit",
+          quantity: 1,
+          price: lateFee,
+          subtotal: lateFee,
+        };
+
+        if (isDatabaseEnabled) {
+          await prisma.invoiceItem.create({
+            data: {
+              invoiceId: linkedInv.id,
+              type: lateItem.type,
+              name: lateItem.name,
+              description: lateItem.description,
+              quantity: lateItem.quantity,
+              price: lateItem.price,
+              subtotal: lateItem.subtotal,
+            },
+          });
+          await prisma.invoice.update({
+            where: { id: linkedInv.id },
+            data: {
+              subtotal: newSubtotal,
+              grandTotal: newGrandTotal,
+              netProfit: newGrandTotal - totalExpense,
+              dpAmount: alreadyPaid,
+              paymentType: alreadyPaid > 0 && newRemaining > 0 ? "DP" : linkedInv.paymentType,
+              remainingAmount: newRemaining,
+              paidFull: newRemaining === 0,
+              status: newStatus,
+            },
+          });
+        } else {
+          await prisma.invoice.update({
+            where: { id: linkedInv.id },
+            data: {
+              subtotal: newSubtotal,
+              grandTotal: newGrandTotal,
+              netProfit: newGrandTotal - totalExpense,
+              dpAmount: alreadyPaid,
+              paymentType: alreadyPaid > 0 && newRemaining > 0 ? "DP" : linkedInv.paymentType,
+              remainingAmount: newRemaining,
+              paidFull: newRemaining === 0,
+              status: newStatus,
+              items: [...(linkedInv.items || []), lateItem],
+            } as any,
+          });
+        }
+
+        revalidatePath("/admin/invoice/list");
+        revalidatePath(`/admin/invoice/${linkedInv.id}`);
+        revalidatePath("/admin/reports");
+        revalidatePath("/admin/dashboard");
+      }
+    }
+
+    revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
+    revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/admin/bookings");
+
+    return NextResponse.json({ success: true, returned: nextReturned, lateFee });
   } catch (error) {
     console.error("PATCH /api/admin/notifications error:", error);
     return NextResponse.json(

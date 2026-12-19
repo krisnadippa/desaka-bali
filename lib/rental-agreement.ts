@@ -44,6 +44,8 @@ export interface RentalFormData {
   durationHours: number;
   totalCharge: number;
   additionalCharge: number;
+  lateFee?: number;
+  lateNote?: string;
   discount: number;
   totalRental: number;
   deposit: number;
@@ -179,6 +181,7 @@ export function calculateRentalFinancials(input: {
   endTime: string;
   dailyRate: number;
   additionalCharge: number;
+  lateFee?: number;
   discount: number;
   deposit: number;
   amountPaidNow: number;
@@ -205,12 +208,13 @@ export function calculateRentalFinancials(input: {
 
   const dailyRate = Math.max(0, Number(input.dailyRate) || 0);
   const additionalCharge = Math.max(0, Number(input.additionalCharge) || 0);
+  const lateFee = Math.max(0, Number(input.lateFee) || 0);
   const discount = Math.max(0, Number(input.discount) || 0);
   const deposit = Math.max(0, Number(input.deposit) || 0);
   const amountPaidNow = Math.max(0, Number(input.amountPaidNow) || 0);
 
   const totalCharge = dailyRate * rawDays;
-  const totalRental = Math.max(0, totalCharge + additionalCharge - discount);
+  const totalRental = Math.max(0, totalCharge + additionalCharge + lateFee - discount);
   const totalPayment = totalRental + deposit;
   const balanceDue = Math.max(0, totalPayment - amountPaidNow);
 
@@ -241,6 +245,58 @@ export function formatIDR(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount || 0);
+}
+
+export function calculateLateFee(
+  endDate: string,
+  endTime: string,
+  dailyRate: number
+): {
+  isOverdue: boolean;
+  lateHours: number;
+  suggestedFee: number;
+  breakdownText: string;
+} {
+  if (!endDate || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    return { isOverdue: false, lateHours: 0, suggestedFee: 0, breakdownText: "" };
+  }
+  const normalizedTime = (endTime || "09:00").trim().replace(".", ":").slice(0, 5);
+  const dueMs = new Date(`${endDate}T${normalizedTime}:00+08:00`).getTime();
+  if (Number.isNaN(dueMs)) {
+    return { isOverdue: false, lateHours: 0, suggestedFee: 0, breakdownText: "" };
+  }
+  const diffMs = Date.now() - dueMs;
+  if (diffMs <= 0) {
+    return { isOverdue: false, lateHours: 0, suggestedFee: 0, breakdownText: "" };
+  }
+
+  const lateHours = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+  const safeRate = Math.max(0, Number(dailyRate || 0));
+  const fullDays = Math.floor(lateHours / 24);
+  const remHours = lateHours % 24;
+  const remFee =
+    remHours > 6 ? safeRate : Math.round(remHours * 0.1 * safeRate);
+  const suggestedFee = fullDays * safeRate + remFee;
+
+  let breakdownText = "";
+  if (fullDays > 0 && remHours > 6) {
+    breakdownText = `Terlambat ${lateHours} jam (${fullDays + 1} hari penuh)`;
+  } else if (fullDays > 0 && remHours > 0) {
+    breakdownText = `Terlambat ${lateHours} jam (${fullDays} hari + ${remHours} jam × 10%)`;
+  } else if (fullDays > 0) {
+    breakdownText = `Terlambat ${lateHours} jam (${fullDays} hari)`;
+  } else if (remHours > 6) {
+    breakdownText = `Terlambat ${lateHours} jam (> 6 jam = 1 hari sewa)`;
+  } else {
+    breakdownText = `Terlambat ${lateHours} jam (${remHours} × 10% tarif harian)`;
+  }
+
+  return {
+    isOverdue: true,
+    lateHours,
+    suggestedFee,
+    breakdownText,
+  };
 }
 
 export async function compressImageToBase64(

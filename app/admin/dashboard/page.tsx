@@ -19,7 +19,7 @@ import {
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic"; // sync mock store
 
 export const metadata = {
   title: "Dashboard | Desaka Admin",

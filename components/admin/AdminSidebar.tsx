@@ -73,6 +73,7 @@ const navItems: NavItem[] = [
       { label: "Create Agreement", href: "/admin/agreement", icon: <PlusCircle size={16} /> },
       { label: "Belum Diproses", href: "/admin/agreement?tab=pending", icon: <Clock size={16} /> },
       { label: "Agreement List", href: "/admin/agreement?tab=history", icon: <List size={16} /> },
+      { label: "Jadwal Agreement", href: "/admin/agreement/schedule", icon: <CalendarRange size={16} /> },
     ],
   },
   { label: "Paket Tour", href: "/admin/packages", icon: <MapPin size={18} />, superAdminOnly: true },

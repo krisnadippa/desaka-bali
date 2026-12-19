@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import {
   dummyAccommodations,
@@ -19,6 +21,29 @@ const globalForPrisma = global as unknown as {
 export const isDatabaseEnabled =
   Boolean(process.env.DATABASE_URL?.trim()) && process.env.DISABLE_DB !== 'true';
 
+const LOCAL_INVOICES_PATH = path.join(process.cwd(), '.local-invoices.json');
+
+function readLocalInvoices(): any[] {
+  try {
+    if (fs.existsSync(LOCAL_INVOICES_PATH)) {
+      const raw = fs.readFileSync(LOCAL_INVOICES_PATH, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [...dummyInvoices];
+}
+
+function writeLocalInvoices(records: any[]) {
+  try {
+    fs.writeFileSync(LOCAL_INVOICES_PATH, JSON.stringify(records, null, 2), 'utf8');
+  } catch {
+    // ignore read-only fs
+  }
+}
+
 function createMockStore(): Record<string, any[]> {
   return {
     accommodation: [...dummyAccommodations],
@@ -26,7 +51,7 @@ function createMockStore(): Record<string, any[]> {
     customer: [...dummyCustomers],
     expense: [],
     galleryItem: [...dummyGallery],
-    invoice: [...dummyInvoices],
+    invoice: readLocalInvoices(),
     invoiceItem: [],
     mice: [...dummyMice],
     rentalContract: [],
@@ -73,8 +98,17 @@ function matchesWhere(item: Record<string, any>, where?: Record<string, any>): b
   });
 }
 
-function createMockDelegate(store: Record<string, any[]>, model: string) {
+function getMockStore(): Record<string, any[]> {
+  if (!globalForPrisma.mockStore || (globalForPrisma as any).__mockVersion !== MOCK_SEED_VERSION) {
+    globalForPrisma.mockStore = createMockStore();
+    (globalForPrisma as any).__mockVersion = MOCK_SEED_VERSION;
+  }
+  return globalForPrisma.mockStore;
+}
+
+function createMockDelegate(model: string) {
   const getItems = () => {
+    const store = getMockStore();
     if (!store[model]) store[model] = [];
     return store[model];
   };
@@ -126,6 +160,7 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
         ...normalizedData,
       };
       items.unshift(record);
+      if (model === 'invoice') writeLocalInvoices(items);
       return record;
     },
     async update(args: { where: Record<string, any>; data: Record<string, any> }) {
@@ -137,6 +172,7 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
       }
       if (index === -1) return { ...args.where, ...normalizedData };
       items[index] = { ...items[index], ...normalizedData };
+      if (model === 'invoice') writeLocalInvoices(items);
       return items[index];
     },
     async upsert(args: {
@@ -148,10 +184,12 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
       const index = items.findIndex((item) => matchesWhere(item, args.where));
       if (index !== -1) {
         items[index] = { ...items[index], ...args.update };
+        if (model === 'invoice') writeLocalInvoices(items);
         return items[index];
       }
       const record = { id: args.create.id ?? `local-${Date.now()}`, ...args.create };
       items.push(record);
+      if (model === 'invoice') writeLocalInvoices(items);
       return record;
     },
     async delete(args: { where: Record<string, any> }) {
@@ -159,34 +197,26 @@ function createMockDelegate(store: Record<string, any[]>, model: string) {
       const index = items.findIndex((item) => matchesWhere(item, args.where));
       if (index === -1) return null;
       const [removed] = items.splice(index, 1);
+      if (model === 'invoice') writeLocalInvoices(items);
       return removed;
     },
     async deleteMany(args?: { where?: Record<string, any> }) {
+      const store = getMockStore();
       const items = getItems();
       const before = items.length;
       store[model] = args?.where
         ? items.filter((item) => !matchesWhere(item, args.where))
         : [];
+      if (model === 'invoice') writeLocalInvoices(store[model]);
       return { count: before - store[model].length };
     },
   };
 }
 
+const MOCK_SEED_VERSION = '2026-12-20-demo3';
+
 function createMockPrismaClient(): PrismaClient {
-  const defaults = createMockStore();
-  if (!globalForPrisma.mockStore) {
-    globalForPrisma.mockStore = defaults;
-  } else {
-    const existingUsers = globalForPrisma.mockStore.user ?? [];
-    const existingEmails = new Set(existingUsers.map((u: any) => u.email));
-    for (const defUser of defaults.user) {
-      if (!existingEmails.has(defUser.email)) {
-        existingUsers.push(defUser);
-      }
-    }
-    globalForPrisma.mockStore.user = existingUsers;
-  }
-  const store = globalForPrisma.mockStore;
+  getMockStore();
 
   return new Proxy(
     {
@@ -199,7 +229,7 @@ function createMockPrismaClient(): PrismaClient {
         if (prop in target) {
           return target[prop as keyof typeof target];
         }
-        return createMockDelegate(store, prop);
+        return createMockDelegate(prop);
       },
     }
   ) as unknown as PrismaClient;

@@ -16,7 +16,9 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { formatWhatsAppNumber } from "@/lib/rental-agreement";
+import { calculateLateFee, formatWhatsAppNumber } from "@/lib/rental-agreement";
+import { formatRupiah } from "@/lib/admin-data";
+import { CurrencyInput } from "@/components/admin/FormFields";
 import { useToast } from "@/components/admin/Toast";
 import type { ScheduleEntry, ScheduleVehicle } from "./page";
 
@@ -118,10 +120,12 @@ export default function ScheduleClient({
   initialVehicles,
   initialEntries,
   todayDate,
+  mode = "booking",
 }: {
   initialVehicles: ScheduleVehicle[];
   initialEntries: ScheduleEntry[];
   todayDate: string;
+  mode?: "booking" | "agreement";
 }) {
   const { showToast } = useToast();
   const [entries, setEntries] = useState<ScheduleEntry[]>(initialEntries);
@@ -132,6 +136,9 @@ export default function ScheduleClient({
   const [selectedPlate, setSelectedPlate] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [selectedEntry, setSelectedEntry] = useState<ScheduleEntry | null>(null);
+  const [confirmReturnEntry, setConfirmReturnEntry] = useState<ScheduleEntry | null>(null);
+  const [lateFeeInput, setLateFeeInput] = useState<number>(0);
+  const [lateBreakdown, setLateBreakdown] = useState<string>("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const days = useMemo(
@@ -290,13 +297,28 @@ export default function ScheduleClient({
     return { pickupToday, returnToday, overdueCount };
   }, [entries, todayDate]);
 
+  const openReturnConfirm = (entry: ScheduleEntry) => {
+    const calc = calculateLateFee(entry.endDate, entry.endTime, entry.dailyRate || 0);
+    setLateFeeInput(calc.isOverdue ? calc.suggestedFee : 0);
+    setLateBreakdown(calc.isOverdue ? calc.breakdownText : "");
+    setConfirmReturnEntry(entry);
+  };
+
   const handleMarkReturned = async (entry: ScheduleEntry) => {
     if (!entry.contractId) return;
     setBusyId(entry.id);
     try {
       const res = await fetch(
         `/api/admin/notifications?contractId=${encodeURIComponent(entry.contractId)}`,
-        { method: "PATCH" }
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            returned: true,
+            lateFee: lateFeeInput > 0 ? lateFeeInput : 0,
+            lateNote: lateBreakdown,
+          }),
+        }
       );
       if (!res.ok) {
         showToast("Gagal menandai kendaraan sudah kembali", "error");
@@ -310,8 +332,14 @@ export default function ScheduleClient({
       setSelectedEntry((prev) =>
         prev && prev.id === entry.id ? { ...prev, status: "returned" } : prev
       );
+      setConfirmReturnEntry(null);
       window.dispatchEvent(new Event("desaka:notifications-updated"));
-      showToast("Kendaraan ditandai sudah kembali.", "success");
+      showToast(
+        lateFeeInput > 0
+          ? `Unit kembali & denda ${formatRupiah(lateFeeInput)} ditambahkan ke Invoice & Agreement.`
+          : "Kendaraan ditandai sudah kembali.",
+        "success"
+      );
     } catch {
       showToast("Terjadi kesalahan saat menyimpan status", "error");
     } finally {
@@ -324,16 +352,18 @@ export default function ScheduleClient({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-bold text-slate-800">Jadwal Booking Kendaraan</h1>
+          <h1 className="text-[20px] font-bold text-slate-800">
+            {mode === "agreement" ? "Jadwal Agreement Kendaraan" : "Jadwal Booking Kendaraan"}
+          </h1>
           <p className="text-[13px] text-slate-500 mt-0.5">
             Pantau tanggal mulai dan selesai sewa tiap mobil dalam satu tampilan kalender yang rapi.
           </p>
         </div>
         <Link
-          href="/admin/bookings"
+          href={mode === "agreement" ? "/admin/agreement?tab=history" : "/admin/bookings"}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
         >
-          Lihat List Booking
+          {mode === "agreement" ? "Lihat Agreement List" : "Lihat List Booking"}
         </Link>
       </div>
 
@@ -794,11 +824,11 @@ export default function ScheduleClient({
                   <button
                     type="button"
                     disabled={busyId === selectedEntry.id}
-                    onClick={() => handleMarkReturned(selectedEntry)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-[12px] font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                    onClick={() => openReturnConfirm(selectedEntry)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-[12px] font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                   >
                     <CheckCircle2 size={14} />
-                    {busyId === selectedEntry.id ? "Menyimpan..." : "Tandai Sudah Kembali"}
+                    Tandai Sudah Kembali
                   </button>
                 )}
 
@@ -811,12 +841,88 @@ export default function ScheduleClient({
                 </Link>
               ) : (
                 <Link
-                  href="/admin/bookings"
+                  href={mode === "agreement" ? "/admin/agreement?tab=pending" : "/admin/bookings"}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#EA580C] text-white text-[12px] font-semibold hover:bg-[#c2410c]"
                 >
-                  Kelola di List Booking
+                  {mode === "agreement" ? "Proses di Agreement" : "Kelola di List Booking"}
                 </Link>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Validasi Konfirmasi Pengembalian */}
+      {confirmReturnEntry && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setConfirmReturnEntry(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={20} />
+              </span>
+              <div>
+                <h4 className="text-[15px] font-bold text-slate-800">
+                  Konfirmasi Pengembalian Unit
+                </h4>
+                <p className="text-[12.5px] text-slate-500 mt-1">
+                  Pastikan unit <strong>{confirmReturnEntry.vehicleName}</strong>
+                  {confirmReturnEntry.policeNumber
+                    ? ` (${confirmReturnEntry.policeNumber})`
+                    : ""}{" "}
+                  atas nama <strong>{confirmReturnEntry.customerName}</strong> benar-benar sudah diterima kembali.
+                </p>
+              </div>
+            </div>
+
+            {lateBreakdown && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-bold text-rose-700">
+                    Biaya Keterlambatan (Otomatis)
+                  </span>
+                  <span className="text-[11px] font-medium text-rose-600">
+                    10%/jam (&gt;6 jam = 1 hari)
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-rose-700">{lateBreakdown}</p>
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-slate-700 mb-1">
+                    Nominal Denda Masuk ke Invoice &amp; Agreement (Rp)
+                  </label>
+                  <CurrencyInput
+                    value={lateFeeInput}
+                    onChange={(val) => setLateFeeInput(val)}
+                    placeholder="0"
+                    className="border-rose-300 font-semibold"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Isi 0 jika ada toleransi / tidak dikenakan denda.
+                  </p>
+                </div>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReturnEntry(null)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 text-[12.5px] font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmReturnEntry.id}
+                onClick={() => handleMarkReturned(confirmReturnEntry)}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-[12.5px] font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === confirmReturnEntry.id ? "Menyimpan..." : "Ya, Sudah Kembali"}
+              </button>
             </div>
           </div>
         </div>

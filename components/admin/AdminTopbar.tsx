@@ -13,6 +13,8 @@ import {
   RefreshCw,
   Sun,
 } from "lucide-react";
+import { calculateLateFee } from "@/lib/rental-agreement";
+import { CurrencyInput } from "@/components/admin/FormFields";
 
 interface TopbarProps {
   onToggleSidebar: () => void;
@@ -37,6 +39,7 @@ interface OverdueReturnNotif {
   vehicleName: string;
   endDate: string;
   endTime: string;
+  dailyRate?: number;
   phone: string;
 }
 
@@ -60,6 +63,10 @@ export default function AdminTopbar({
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const [pendingBookings, setPendingBookings] = useState<PendingBookingNotif[]>([]);
   const [overdueReturns, setOverdueReturns] = useState<OverdueReturnNotif[]>([]);
+  const [confirmReturnItem, setConfirmReturnItem] = useState<OverdueReturnNotif | null>(null);
+  const [lateFeeInput, setLateFeeInput] = useState<number>(0);
+  const [lateNote, setLateNote] = useState<string>("");
+  const [markingReturn, setMarkingReturn] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const totalCount = pendingBookings.length + overdueReturns.length;
@@ -100,17 +107,39 @@ export default function AdminTopbar({
     };
   }, []);
 
-  const handleMarkReturned = async (contractId: string) => {
+  const openConfirmReturn = (ov: OverdueReturnNotif) => {
+    const calc = calculateLateFee(ov.endDate, ov.endTime, ov.dailyRate || 0);
+    setLateFeeInput(calc.isOverdue ? calc.suggestedFee : 0);
+    setLateNote(calc.isOverdue ? calc.breakdownText : "");
+    setConfirmReturnItem(ov);
+  };
+
+  const handleMarkReturned = async () => {
+    if (!confirmReturnItem) return;
+    setMarkingReturn(true);
     try {
       const res = await fetch(
-        `/api/admin/notifications?contractId=${encodeURIComponent(contractId)}`,
-        { method: "PATCH" }
+        `/api/admin/notifications?contractId=${encodeURIComponent(confirmReturnItem.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            returned: true,
+            lateFee: lateFeeInput > 0 ? lateFeeInput : 0,
+            lateNote,
+          }),
+        }
       );
       if (res.ok) {
-        setOverdueReturns((prev) => prev.filter((item) => item.id !== contractId));
+        setOverdueReturns((prev) =>
+          prev.filter((item) => item.id !== confirmReturnItem.id)
+        );
+        setConfirmReturnItem(null);
       }
     } catch {
       // silent
+    } finally {
+      setMarkingReturn(false);
     }
   };
 
@@ -239,7 +268,7 @@ export default function AdminTopbar({
                           </Link>
                           <button
                             type="button"
-                            onClick={() => handleMarkReturned(ov.id)}
+                            onClick={() => openConfirmReturn(ov)}
                             className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
                           >
                             <CheckCircle2 size={12} />
@@ -264,7 +293,7 @@ export default function AdminTopbar({
           {darkMode ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
-        {/* Profile */}
+      {/* Profile */}
         <div className="flex items-center gap-2.5 pl-1 pr-2 py-1">
           <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-700 font-semibold text-sm">
             {avatarLetter}
@@ -275,6 +304,71 @@ export default function AdminTopbar({
           </div>
         </div>
       </div>
+
+      {/* Modal Konfirmasi Pengembalian + Denda Otomatis dari Notifikasi */}
+      {confirmReturnItem && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setConfirmReturnItem(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={20} />
+              </span>
+              <div>
+                <h4 className="text-[15px] font-bold text-slate-800">
+                  Konfirmasi Pengembalian Unit
+                </h4>
+                <p className="text-[12.5px] text-slate-500 mt-1">
+                  Unit <strong>{confirmReturnItem.vehicleName}</strong> atas nama{" "}
+                  <strong>{confirmReturnItem.renterName}</strong>.
+                </p>
+              </div>
+            </div>
+
+            {lateNote && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <span className="font-bold text-rose-700">Denda Keterlambatan</span>
+                  <span className="text-rose-600">10%/jam (&gt;6 jam = 1 hari)</span>
+                </div>
+                <p className="text-[11.5px] text-rose-700">{lateNote}</p>
+                <CurrencyInput
+                  value={lateFeeInput}
+                  onChange={(val) => setLateFeeInput(val)}
+                  placeholder="0"
+                  className="border-rose-300 font-semibold"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Otomatis ditambahkan ke Invoice &amp; Agreement. Isi 0 jika ditoleransi.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReturnItem(null)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 text-[12.5px] font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={markingReturn}
+                onClick={handleMarkReturned}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-[12.5px] font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              >
+                {markingReturn ? "Menyimpan..." : "Ya, Sudah Kembali"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -5,7 +5,7 @@
 export type InvoiceStatus = "Draft" | "Pending" | "DP" | "Paid" | "Cancelled";
 export type PaymentMethod = "Cash" | "Bank Transfer" | "Credit Card" | "E-Wallet";
 export type PaymentType = "Full" | "DP";
-export type ItemType = "Paket Tour" | "Akomodasi" | "Kendaraan" | "Custom";
+export type ItemType = "Paket Tour" | "Akomodasi" | "Kendaraan" | "Denda" | "Custom";
 export type ExpenseCategory =
   | "Tour Cost"
   | "Vehicle Cost"
@@ -171,28 +171,209 @@ export interface Customer {
 // Dummy Data
 // ============================================================
 
-export const dummyInvoices: Invoice[] = [];
+export const dummyInvoices: Invoice[] = [
+  {
+    id: "inv-demo-1",
+    invoiceNumber: "INV-261217-101",
+    customerName: "Budi Santoso",
+    customerPhone: "081234567801",
+    customerEmail: "budi@example.com",
+    invoiceDate: "2026-12-17",
+    dueDate: "2026-12-19",
+    status: "Paid",
+    paymentMethod: "Bank Transfer",
+    paymentType: "Full",
+    dpAmount: 0,
+    dpDate: "",
+    remainingAmount: 0,
+    paidFull: true,
+    notes: "Pengantaran Bandara Ngurah Rai (Terminal Kedatangan Domestik)",
+    items: [
+      {
+        id: "item-demo-1a",
+        type: "Kendaraan",
+        name: "Toyota Innova Reborn",
+        description: "Sewa 2 hari • Lepas Kunci [Plat: DK 1011 PB] [Lepas Kunci]",
+        quantity: 2,
+        price: 450000,
+        subtotal: 900000,
+      },
+      {
+        id: "item-demo-1b",
+        type: "Ongkir" as any,
+        name: "Ongkir / Biaya Pengantaran",
+        description: "Biaya antar jemput kendaraan",
+        quantity: 1,
+        price: 50000,
+        subtotal: 50000,
+      },
+    ],
+    subtotal: 950000,
+    discount: 0,
+    tax: 0,
+    grandTotal: 950000,
+    expenses: [],
+    totalExpense: 150000,
+    netProfit: 800000,
+    currency: "IDR",
+  },
+  {
+    id: "inv-demo-2",
+    invoiceNumber: "INV-261219-202",
+    customerName: "Siti Rahma",
+    customerPhone: "081398765432",
+    customerEmail: "siti@example.com",
+    invoiceDate: "2026-12-19",
+    dueDate: "2026-12-22",
+    status: "DP",
+    paymentMethod: "Bank Transfer",
+    paymentType: "DP",
+    dpAmount: 500000,
+    dpDate: "2026-12-19",
+    remainingAmount: 475000,
+    paidFull: false,
+    notes: "Antar ke Lobby Hotel Mulia Nusa Dua",
+    items: [
+      {
+        id: "item-demo-2a",
+        type: "Kendaraan",
+        name: "Toyota Hiace Commuter",
+        description: "Sewa 3 hari • Lepas Kunci [Plat: DK 2022 AB] [Lepas Kunci]",
+        quantity: 3,
+        price: 300000,
+        subtotal: 900000,
+      },
+      {
+        id: "item-demo-2b",
+        type: "Ongkir" as any,
+        name: "Ongkir / Biaya Pengantaran",
+        description: "Biaya antar jemput kendaraan",
+        quantity: 1,
+        price: 75000,
+        subtotal: 75000,
+      },
+    ],
+    subtotal: 975000,
+    discount: 0,
+    tax: 0,
+    grandTotal: 975000,
+    expenses: [],
+    totalExpense: 0,
+    netProfit: 500000,
+    currency: "IDR",
+  },
+  {
+    id: "inv-demo-3",
+    invoiceNumber: "INV-261218-303",
+    customerName: "Andi Wijaya",
+    customerPhone: "085711223344",
+    customerEmail: "andi@example.com",
+    invoiceDate: "2026-12-24",
+    dueDate: "2026-12-26",
+    status: "Cancelled",
+    paymentMethod: "Bank Transfer",
+    paymentType: "DP",
+    dpAmount: 200000,
+    dpDate: "2026-12-18",
+    remainingAmount: 700000,
+    paidFull: false,
+    notes: "Dibatalkan oleh customer — DP Rp 200.000 tetap masuk kas",
+    items: [
+      {
+        id: "item-demo-3a",
+        type: "Kendaraan",
+        name: "Toyota Innova Reborn",
+        description: "Sewa 2 hari • Lepas Kunci [Plat: DK 1012 PB] [Lepas Kunci]",
+        quantity: 2,
+        price: 450000,
+        subtotal: 900000,
+      },
+    ],
+    subtotal: 900000,
+    discount: 0,
+    tax: 0,
+    grandTotal: 900000,
+    expenses: [],
+    totalExpense: 0,
+    netProfit: 200000,
+    currency: "IDR",
+  },
+];
 
 export const dummyTourPackages: TourPackage[] = [
   { id: "pkg-001", name: "Paket Bali Utara 3D2N", location: "Singaraja, Lovina, Bedugul", duration: "3 Hari 2 Malam", price: 3500000, description: "Jelajahi keindahan Bali bagian utara dengan wisata ke pantai Lovina, Danau Beratan Bedugul, dan Kota Singaraja yang bersejarah.", facilities: ["Guide lokal", "Transport AC", "Breakfast", "Tiket masuk", "Dokumentasi"], imageUrl: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600", status: "Active" },
   { id: "pkg-002", name: "Paket Honeymoon Bali 4D3N", location: "Ubud, Seminyak, Nusa Dua", duration: "4 Hari 3 Malam", price: 12000000, description: "Paket bulan madu romantis dengan pengalaman tak terlupakan di Ubud, pantai eksklusif Seminyak, dan resort mewah Nusa Dua.", facilities: ["Villa private pool", "Candlelight dinner", "Spa couple", "Transport VIP", "Dokumentasi profesional"], imageUrl: "https://images.unsplash.com/photo-1604999333679-b86d54738315?w=600", status: "Active" },
   { id: "pkg-003", name: "Paket Bali Selatan 2D1N", location: "Kuta, Uluwatu, Jimbaran", duration: "2 Hari 1 Malam", price: 550000, description: "Tour singkat ke destinasi ikonik Bali Selatan: pantai Kuta, tebing Uluwatu, GWK Cultural Park, dan makan malam di Jimbaran.", facilities: ["Guide lokal", "Transport AC", "Tiket masuk", "Makan malam Jimbaran"], imageUrl: "https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=600", status: "Active" },
-  { id: "pkg-004", name: "Paket Family Bali 5D4N", location: "Bali Lengkap", duration: "5 Hari 4 Malam", price: 2800000, description: "Paket wisata keluarga yang menyenangkan mencakup berbagai destinasi ramah anak di seluruh Bali.", facilities: ["Guide keluarga", "Transport minibus", "Penginapan", "Breakfast", "Aktivitas anak", "Tiket masuk"], imageUrl: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600", status: "Active" },
-  { id: "pkg-005", name: "Paket Outing Perusahaan", location: "Bali", duration: "1 Hari", price: 850000, description: "Paket outing korporat dengan team building activities, wisata, dan makan bersama.", facilities: ["Koordinator event", "Transport bus", "Makan siang & malam", "Games & aktivitas", "MC profesional"], imageUrl: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=600", status: "Active" },
-  { id: "pkg-006", name: "Paket Rafting & ATV Ubud", location: "Ubud", duration: "1 Hari", price: 450000, description: "Petualangan seru rafting di Sungai Ayung dan ATV di persawahan hijau Ubud.", facilities: ["Instruktur berpengalaman", "Perlengkapan safety", "Makan siang", "Transport", "Dokumentasi"], imageUrl: "https://images.unsplash.com/photo-1504019347908-b45f9b0b8dd5?w=600", status: "Inactive" },
 ];
 
-export const dummyAccommodations: Accommodation[] = [];
+export const dummyAccommodations: Accommodation[] = [
+  { id: "acc-001", name: "Ubud Jungle Private Villa", type: "Villa", location: "Bali", pricePerNight: 1850000, discount: 10, description: "Villa tenang di tengah alam Ubud dengan kolam renang pribadi dan sarapan pagi.", facilities: ["Private Pool", "WiFi", "Breakfast", "AC"], imageUrl: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=600", status: "Active" },
+  { id: "acc-002", name: "Seminyak Beachfront Resort", type: "Resort", location: "Bali", pricePerNight: 2400000, discount: 0, description: "Resort tepi pantai Seminyak dengan akses langsung ke pantai dan sunset bar.", facilities: ["Beachfront", "Spa", "Pool", "Restaurant"], imageUrl: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600", status: "Active" },
+  { id: "acc-003", name: "Nusa Dua Family Hotel", type: "Hotel", location: "Bali", pricePerNight: 1100000, discount: 5, description: "Hotel keluarga nyaman dekat kawasan wisata Nusa Dua dan Tanjung Benoa.", facilities: ["Kids Club", "Pool", "Breakfast", "Parking"], imageUrl: "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=600", status: "Active" },
+];
 
 export const dummyVehicles: Vehicle[] = [
-  { id: "veh-001", name: "Toyota Innova Reborn", type: "Car", brand: "Toyota", locations: ["Bali"], capacity: 7, pricePerDay: 450000, driverIncluded: false, description: "Mobil keluarga nyaman untuk 7 penumpang, kondisi sangat baik dan terawat.", imageUrl: "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=600", status: "Active" },
-  { id: "veh-002", name: "Toyota Hiace Commuter", type: "Mini Bus", brand: "Toyota", locations: ["Bali"], capacity: 14, pricePerDay: 800000, driverIncluded: true, description: "Minibus kapasitas 14 penumpang dengan driver berpengalaman, cocok untuk group tour.", imageUrl: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600", status: "Active" },
-  { id: "veh-003", name: "Isuzu Elf Medium", type: "Mini Bus", brand: "Isuzu", locations: ["Yogyakarta"], capacity: 16, pricePerDay: 950000, driverIncluded: true, description: "Minibus medium untuk group 16 penumpang, dilengkapi AC dan audio system.", imageUrl: "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=600", status: "Active" },
-  { id: "veh-004", name: "Bus Pariwisata 40 Seat", type: "Bus", brand: "Mercedes-Benz", locations: ["Jakarta"], capacity: 40, pricePerDay: 1500000, driverIncluded: true, description: "Bus pariwisata besar kapasitas 40 penumpang untuk corporate event dan tour besar.", imageUrl: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600", status: "Active" },
-  { id: "veh-005", name: "Honda PCX 160", type: "Motorcycle", brand: "Honda", locations: ["Bali"], capacity: 2, pricePerDay: 80000, driverIncluded: false, description: "Skuter modern untuk menjelajahi Bali secara mandiri, nyaman dan irit.", imageUrl: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600", status: "Active" },
+  {
+    id: "veh-001",
+    name: "Toyota Innova Reborn",
+    type: "Car",
+    brand: "Toyota",
+    locations: ["Bali"],
+    capacity: 7,
+    totalUnits: 2,
+    pricePerDay: 450000,
+    driverIncluded: false,
+    description: "Mobil keluarga nyaman untuk 7 penumpang, tersedia 2 unit siap jalan (lepas kunci atau dengan driver).",
+    imageUrl: "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=600",
+    status: "Active",
+    priceSettings: JSON.stringify([
+      { location: "Bali", priceSelfDrive: 450000, priceWithDriver: 650000, discount: 0, isActive: true },
+      { __meta: true, plateNumbers: ["DK 1011 PB", "DK 1012 PB"], monthlyPrice: 9500000 },
+    ]),
+  },
+  {
+    id: "veh-002",
+    name: "Toyota Hiace Commuter",
+    type: "Mini Bus",
+    brand: "Toyota",
+    locations: ["Bali"],
+    capacity: 14,
+    totalUnits: 1,
+    pricePerDay: 300000,
+    driverIncluded: false,
+    description: "Unit nyaman dan terawat dengan pilihan lepas kunci maupun dengan driver berpengalaman.",
+    imageUrl: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600",
+    status: "Active",
+    priceSettings: JSON.stringify([
+      { location: "Bali", priceSelfDrive: 300000, priceWithDriver: 550000, discount: 0, isActive: true },
+      { __meta: true, plateNumbers: ["DK 2022 AB"], monthlyPrice: 6500000 },
+    ]),
+  },
+  {
+    id: "veh-003",
+    name: "Isuzu Elf Medium",
+    type: "Mini Bus",
+    brand: "Isuzu",
+    locations: ["Bali"],
+    capacity: 16,
+    totalUnits: 1,
+    pricePerDay: 950000,
+    driverIncluded: true,
+    description: "Minibus medium untuk group 16 penumpang dengan driver, dilengkapi AC dan audio system.",
+    imageUrl: "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=600",
+    status: "Active",
+    priceSettings: JSON.stringify([
+      { location: "Bali", priceSelfDrive: 0, priceWithDriver: 950000, discount: 0, isActive: true },
+      { __meta: true, plateNumbers: ["DK 3033 CD"], monthlyPrice: 18000000 },
+    ]),
+  },
 ];
 
-export const dummyGallery: GalleryItem[] = [];
+export const dummyGallery: GalleryItem[] = [
+  { id: "gal-001", title: "Sunset di Tanah Lot", location: "Tabanan, Bali", imageUrl: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600", status: "Active" },
+  { id: "gal-002", title: "Terasering Tegalalang", location: "Ubud, Bali", imageUrl: "https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=600", status: "Active" },
+  { id: "gal-003", title: "Pantai Kelingking", location: "Nusa Penida, Bali", imageUrl: "https://images.unsplash.com/photo-1604999333679-b86d54738315?w=600", status: "Active" },
+];
 
 export const dummyWifis: Wifi[] = [];
 

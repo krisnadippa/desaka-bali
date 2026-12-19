@@ -6,7 +6,7 @@ import { requireAdmin, requireStaffAdmin, requireSuperAdmin } from "@/lib/auth-h
 import { listContracts, updateContract } from "@/lib/rental-storage";
 import { createBooking, listBookings, updateBooking } from "@/lib/booking-storage";
 import { deriveInvoicePaymentSummary } from "@/lib/booking-sync";
-import { calculateRentalFinancials } from "@/lib/rental-agreement";
+import { calculateLateFee, calculateRentalFinancials } from "@/lib/rental-agreement";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { z } from "zod";
 import { TourPackageSchema } from "@/lib/validations/package";
@@ -466,10 +466,47 @@ export async function getInvoiceById(id: string) {
       include: { items: true, expenses: true },
     });
     if (!invoice) return null;
-    const allBookings = await listBookings();
+    const [allBookings, contractsResult] = await Promise.all([
+      listBookings(),
+      listContracts({ all: true }).catch(() => ({ list: [], total: 0 })),
+    ]);
     const linked = allBookings.find(
       (b) => b.invoiceId === invoice.id || b.invoiceNumber === invoice.invoiceNumber
     );
+    const contract = contractsResult.list.find(
+      (c) =>
+        (c.data.invoiceId && c.data.invoiceId === invoice.id) ||
+        (c.data.invoiceNumber && c.data.invoiceNumber === invoice.invoiceNumber) ||
+        (c.data.renterName &&
+          invoice.customerName &&
+          c.data.renterName.trim().toLowerCase() === invoice.customerName.trim().toLowerCase() &&
+          c.data.startDate &&
+          invoice.notes &&
+          invoice.notes.includes(c.data.startDate))
+    );
+    const items = Array.isArray(invoice.items) ? invoice.items : [];
+    const hasLateItem = items.some(
+      (it: any) => it.type === "Denda" || it.itemType === "Denda"
+    );
+    let pendingLateFee = 0;
+    let lateNote = "";
+    if (invoice.status !== "Cancelled" && !hasLateItem && contract && !contract.data.cancelled) {
+      if (!contract.data.returned) {
+        const calc = calculateLateFee(
+          contract.data.endDate,
+          contract.data.endTime,
+          Number(contract.data.dailyRate) || 0
+        );
+        pendingLateFee = Math.max(
+          Number(contract.data.lateFee || 0),
+          calc.isOverdue ? calc.suggestedFee : 0
+        );
+        lateNote = calc.breakdownText || contract.data.lateNote || "";
+      } else {
+        pendingLateFee = Number(contract.data.lateFee || 0);
+        lateNote = contract.data.lateNote || "";
+      }
+    }
     return {
       ...invoice,
       deliveryLocation: linked?.deliveryLocation || "",
@@ -478,6 +515,9 @@ export async function getInvoiceById(id: string) {
       rentalEndDate: linked?.endDate || "",
       pickupTime: linked?.pickupTime || "09:00",
       returnTime: linked?.returnTime || "09:00",
+      contractId: contract?.id || null,
+      pendingLateFee,
+      lateNote,
     };
   } catch (error) {
     return handleError(error, "Gagal mengambil data invoice");

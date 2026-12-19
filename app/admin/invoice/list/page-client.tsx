@@ -87,6 +87,12 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
         return sortDir === "asc" ? aTime - bTime : bTime - aTime;
       }
 
+      if (sortField === "grandTotal" || sortField === "netProfit") {
+        const aEffective = Number(aVal || 0) + Number(a.pendingLateFee || 0);
+        const bEffective = Number(bVal || 0) + Number(b.pendingLateFee || 0);
+        return sortDir === "asc" ? aEffective - bEffective : bEffective - aEffective;
+      }
+
       if (typeof aVal === "number" && typeof bVal === "number") {
         return sortDir === "asc" ? aVal - bVal : bVal - aVal;
       }
@@ -178,15 +184,41 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
                   </td>
                 </tr>
               ) : (
-                paginated.map((inv) => (
+                paginated.map((inv) => {
+                  const pendingLateFee = Number(inv.pendingLateFee || 0);
+                  const syncedLateFee = Number(inv.syncedLateFee || 0);
+                  const displayGrandTotal = Number(inv.grandTotal || 0) + pendingLateFee;
+                  const displayNetProfit = Number(inv.netProfit || 0) + pendingLateFee;
+                  const displayRemaining = Number(inv.remainingAmount || 0) + pendingLateFee;
+                  const displayStatus =
+                    pendingLateFee > 0 && inv.status === "Paid"
+                      ? "DP"
+                      : inv.status;
+
+                  return (
                   <tr key={inv.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-5 py-3.5">
                       <Link href={`/admin/invoice/${inv.id}`} className="text-[13px] font-semibold text-orange-600 hover:underline">{inv.invoiceNumber}</Link>
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                         <p className="text-[11.5px] text-slate-400">{inv.paymentMethod}</p>
-                        {inv.paymentType === "DP" && (
+                        {(inv.paymentType === "DP" || pendingLateFee > 0) && (
                           <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full border border-amber-200 font-medium">
-                            {inv.paidFull ? "Paid" : `Balance Due ${formatCurrency(inv.remainingAmount, inv.currency)}`}
+                            {inv.paidFull && pendingLateFee === 0
+                              ? "Paid"
+                              : `Balance Due ${formatCurrency(displayRemaining, inv.currency)}`}
+                          </span>
+                        )}
+                        {pendingLateFee > 0 && (
+                          <span
+                            className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full border border-rose-200 font-semibold"
+                            title={inv.lateNote || "Denda keterlambatan unit"}
+                          >
+                            + Denda {formatCurrency(pendingLateFee, inv.currency)}
+                          </span>
+                        )}
+                        {syncedLateFee > 0 && (
+                          <span className="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded-full border border-rose-200 font-medium">
+                            Termasuk Denda {formatCurrency(syncedLateFee, inv.currency)}
                           </span>
                         )}
                       </div>
@@ -197,7 +229,12 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
                     </td>
                     <td className="px-5 py-3.5 text-[13px] text-slate-600 whitespace-nowrap">{formatDate(inv.invoiceDate)}</td>
                     <td className="px-5 py-3.5">
-                      <p className="text-[13px] font-semibold text-slate-800">{formatCurrency(inv.grandTotal, inv.currency)}</p>
+                      <p className="text-[13px] font-semibold text-slate-800">{formatCurrency(displayGrandTotal, inv.currency)}</p>
+                      {pendingLateFee > 0 && (
+                        <p className="text-[11px] text-rose-600 font-medium">
+                          Termasuk denda {formatCurrency(pendingLateFee, inv.currency)}
+                        </p>
+                      )}
                     </td>
                     <td className="px-5 py-3.5">
                       <p className="text-[13px] text-rose-600 font-medium">
@@ -205,12 +242,19 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
                       </p>
                     </td>
                     <td className="px-5 py-3.5">
-                      <p className={`text-[13px] font-semibold ${inv.netProfit > 0 ? "text-green-600" : "text-slate-400"}`}>
-                        {inv.netProfit > 0 ? formatCurrency(inv.netProfit, inv.currency) : "—"}
+                      <p className={`text-[13px] font-semibold ${displayNetProfit > 0 ? "text-green-600" : "text-slate-400"}`}>
+                        {displayNetProfit > 0 ? formatCurrency(displayNetProfit, inv.currency) : "—"}
                       </p>
                     </td>
                     <td className="px-5 py-3.5">
-                      <StatusBadge status={inv.status} />
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge status={displayStatus} />
+                        {pendingLateFee > 0 && (
+                          <span className="text-[10px] font-semibold text-rose-600">
+                            Ada Denda Terlambat
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-1.5">
@@ -253,7 +297,8 @@ export default function InvoiceListClient({ initialData }: { initialData: any[] 
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

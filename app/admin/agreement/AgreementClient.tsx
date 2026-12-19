@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type { Vehicle } from "@/lib/admin-data";
 import {
+  calculateLateFee,
   calculateRentalFinancials,
   compressImageToBase64,
   createDefaultRentalFormData,
@@ -38,6 +39,7 @@ import VehicleConditionDiagram from "@/components/admin/agreement/VehicleConditi
 import FuelIndicator from "@/components/admin/agreement/FuelIndicator";
 import SignaturePad from "@/components/admin/agreement/SignaturePad";
 import { useToast } from "@/components/admin/Toast";
+import { CurrencyInput } from "@/components/admin/FormFields";
 import { parseVehicleMeta } from "@/lib/vehicle-meta";
 
 type AgreementTab = "form" | "pending" | "history";
@@ -278,10 +280,39 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
         .then((res) => res.json())
         .then((json) => {
           if (json?.data) {
-            setForm({
+            const loaded: RentalFormData = {
               ...createDefaultRentalFormData(),
               ...json.data,
-            });
+            };
+            if (!loaded.returned && !loaded.cancelled && !(Number(loaded.lateFee) > 0)) {
+              const calc = calculateLateFee(
+                loaded.endDate,
+                loaded.endTime,
+                Number(loaded.dailyRate) || 0
+              );
+              if (calc.isOverdue && calc.suggestedFee > 0) {
+                const fin = calculateRentalFinancials({
+                  startDate: loaded.startDate,
+                  startTime: loaded.startTime,
+                  endDate: loaded.endDate,
+                  endTime: loaded.endTime,
+                  dailyRate: Number(loaded.dailyRate) || 0,
+                  additionalCharge: Number(loaded.additionalCharge) || 0,
+                  lateFee: calc.suggestedFee,
+                  discount: Number(loaded.discount) || 0,
+                  deposit: Number(loaded.deposit) || 0,
+                  amountPaidNow: Number(loaded.amountPaidNow) || 0,
+                });
+                setForm({
+                  ...loaded,
+                  lateFee: calc.suggestedFee,
+                  lateNote: calc.breakdownText,
+                  ...fin,
+                });
+                return;
+              }
+            }
+            setForm(loaded);
           } else {
             showToast("Data kontrak tidak ditemukan", "error");
           }
@@ -379,6 +410,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
         endTime: next.endTime,
         dailyRate: next.dailyRate,
         additionalCharge: next.additionalCharge,
+        lateFee: next.lateFee || 0,
         discount: next.discount,
         deposit: next.deposit,
         amountPaidNow: next.amountPaidNow,
@@ -938,6 +970,25 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                       />
                     </label>
 
+                    <label className="sm:col-span-2 flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.returned)}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, returned: e.target.checked }))
+                        }
+                        className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <div>
+                        <span className="text-[13px] font-semibold text-slate-800 block">
+                          Unit Sudah Dikembalikan
+                        </span>
+                        <span className="text-[11.5px] text-slate-500">
+                          Centang jika mobil sudah diterima kembali agar tidak muncul sebagai keterlambatan dan kalender kembali terbuka.
+                        </span>
+                      </div>
+                    </label>
+
                     <label className="sm:col-span-2 flex flex-col gap-1 pt-2 border-t border-slate-100">
                       <span className="text-[12px] font-semibold text-slate-600">
                         Lokasi Pengantaran Mobil (Info Runner)
@@ -998,80 +1049,67 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                  <label className="flex flex-col gap-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  <div className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-slate-600">
                       Harga / Hari (Rp)
                     </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.dailyRate || ""}
-                      onChange={(e) =>
-                        updateFormWithFinancials({
-                          dailyRate: Number(e.target.value) || 0,
-                        })
-                      }
-                      placeholder="350000"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                    <CurrencyInput
+                      value={form.dailyRate || 0}
+                      onChange={(val) => updateFormWithFinancials({ dailyRate: val })}
+                      placeholder="350.000"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-slate-600">
                       Biaya Tambahan / Ongkir (Rp)
                     </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.additionalCharge || ""}
-                      onChange={(e) =>
-                        updateFormWithFinancials({
-                          additionalCharge: Number(e.target.value) || 0,
-                        })
-                      }
+                    <CurrencyInput
+                      value={form.additionalCharge || 0}
+                      onChange={(val) => updateFormWithFinancials({ additionalCharge: val })}
                       placeholder="0"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-rose-700">
+                      Denda Keterlambatan (Rp)
+                    </span>
+                    <CurrencyInput
+                      value={form.lateFee || 0}
+                      onChange={(val) => updateFormWithFinancials({ lateFee: val })}
+                      placeholder="0"
+                      className="border-rose-200 focus:border-rose-500"
+                    />
+                    {form.lateNote && (
+                      <span className="text-[11px] text-rose-600">{form.lateNote}</span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-slate-600">
                       Diskon (Rp)
                     </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.discount || ""}
-                      onChange={(e) =>
-                        updateFormWithFinancials({
-                          discount: Number(e.target.value) || 0,
-                        })
-                      }
+                    <CurrencyInput
+                      value={form.discount || 0}
+                      onChange={(val) => updateFormWithFinancials({ discount: val })}
                       placeholder="0"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
                     <span className="text-[12px] font-semibold text-slate-600">
                       Deposit Jaminan (Rp)
                     </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.deposit || ""}
-                      onChange={(e) =>
-                        updateFormWithFinancials({
-                          deposit: Number(e.target.value) || 0,
-                        })
-                      }
+                    <CurrencyInput
+                      value={form.deposit || 0}
+                      onChange={(val) => updateFormWithFinancials({ deposit: val })}
                       placeholder="0"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-semibold text-slate-600">
                         Dibayar Sekarang (Rp)
@@ -1088,19 +1126,12 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                         Lunas
                       </button>
                     </div>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.amountPaidNow || ""}
-                      onChange={(e) =>
-                        updateFormWithFinancials({
-                          amountPaidNow: Number(e.target.value) || 0,
-                        })
-                      }
+                    <CurrencyInput
+                      value={form.amountPaidNow || 0}
+                      onChange={(val) => updateFormWithFinancials({ amountPaidNow: val })}
                       placeholder="0"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     />
-                  </label>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
@@ -1611,19 +1642,20 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                   <th className="text-left px-4 py-3 font-semibold">Jadwal</th>
                   <th className="text-right px-4 py-3 font-semibold">Total</th>
                   <th className="text-left px-4 py-3 font-semibold">Status TTD</th>
+                  <th className="text-left px-4 py-3 font-semibold">Status Unit</th>
                   <th className="text-right px-4 py-3 font-semibold">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loadingHistory ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
                       Memuat riwayat penyewaan...
                     </td>
                   </tr>
                 ) : historyList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
                       Belum ada data agreement yang tersimpan.
                     </td>
                   </tr>
@@ -1672,33 +1704,87 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                           {formatIDR(rec.data.totalPayment)}
                         </td>
                         <td className="px-4 py-3">{getSignatureBadge(rec.data)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {(() => {
+                            const d = rec.data;
+                            if (d.cancelled) {
+                              return <span className="text-[11px] text-slate-400">—</span>;
+                            }
+                            if (d.returned) {
+                              return (
+                                <div className="space-y-0.5">
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Sudah Kembali
+                                  </span>
+                                  {(d.lateFee || 0) > 0 && (
+                                    <p className="text-[11px] font-semibold text-rose-600 tabular-nums">
+                                      Denda: {formatIDR(d.lateFee || 0)}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            }
+                            const lateCalc = calculateLateFee(
+                              d.endDate,
+                              d.endTime,
+                              Number(d.dailyRate) || 0
+                            );
+                            if (lateCalc.isOverdue) {
+                              const feeToShow =
+                                (d.lateFee || 0) > 0 ? d.lateFee || 0 : lateCalc.suggestedFee;
+                              return (
+                                <div className="space-y-0.5">
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Harus Dikembalikan
+                                  </span>
+                                  {feeToShow > 0 && (
+                                    <p className="text-[11px] font-bold text-rose-600 tabular-nums">
+                                      Denda: {formatIDR(feeToShow)}
+                                    </p>
+                                  )}
+                                  <p className="text-[10.5px] text-rose-500">
+                                    Terlambat {lateCalc.lateHours} jam
+                                  </p>
+                                </div>
+                              );
+                            }
+                            return (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                                Masih Disewa
+                              </span>
+                            );
+                          })()}
+                        </td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1">
                             <Link
                               href={`/invoice/${rec.id}`}
                               target="_blank"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[12px] font-medium hover:bg-slate-100"
+                              title="Lihat Agreement"
+                              aria-label="Lihat Agreement"
+                              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                             >
-                              <FileText size={13} />
-                              Lihat
+                              <FileText size={14} />
                             </Link>
                             <button
                               type="button"
                               onClick={() =>
                                 router.push(`/admin/agreement?edit=${rec.id}`)
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-orange-200 bg-orange-50 text-[#C2410C] text-[12px] font-medium hover:bg-orange-100 cursor-pointer"
+                              title="Edit Agreement"
+                              aria-label="Edit Agreement"
+                              className="p-2 rounded-lg border border-orange-200 bg-orange-50 text-[#C2410C] hover:bg-orange-100 transition-colors cursor-pointer"
                             >
-                              <Edit3 size={13} />
-                              Edit
+                              <Edit3 size={14} />
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(rec)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 text-[12px] font-medium hover:bg-rose-100 cursor-pointer"
+                              title="Hapus Agreement"
+                              aria-label="Hapus Agreement"
+                              className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
                             >
-                              <Trash2 size={13} />
-                              Hapus
+                              <Trash2 size={14} />
                             </button>
                           </div>
                         </td>

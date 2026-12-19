@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle as Plus, Trash2 as Trash, Eye as View, Download as Dl, Save as Sv, CreditCard as Cc, DollarSign as Ds, Copy } from "lucide-react";
+import Link from "next/link";
+import { PlusCircle as Plus, Trash2 as Trash, Eye as View, Download as Dl, Save as Sv, CreditCard as Cc, DollarSign as Ds, Copy, AlertTriangle, FileSignature } from "lucide-react";
 import { Input, Select, Textarea, CurrencyInput } from "@/components/admin/FormFields";
 import Button from "@/components/admin/Button";
 import Modal from "@/components/admin/Modal";
@@ -44,6 +45,7 @@ const itemTypeOptions = [
   { value: "Paket Tour", label: "Tour Package" },
   { value: "Akomodasi", label: "Accommodation" },
   { value: "Kendaraan", label: "Vehicle" },
+  { value: "Denda", label: "Late Fee (Denda)" },
   { value: "Custom", label: "Custom" },
 ];
 
@@ -138,6 +140,9 @@ export default function InvoiceForm({
   const [loading, setLoading] = useState(false);
   const [loadingPDF, setLoadingPDF] = useState(false);
   const [vehiclePromptId, setVehiclePromptId] = useState<string | null>(null);
+  const [pendingLateFee, setPendingLateFee] = useState(0);
+  const [lateNote, setLateNote] = useState("");
+  const [contractId, setContractId] = useState<string | null>(null);
 
   useEffect(() => {
     const today = new Date().toISOString().split("T")[0];
@@ -188,6 +193,9 @@ export default function InvoiceForm({
           setDiscount(inv.discount);
           setTax(inv.tax);
           setCurrency((inv as any).currency || "IDR");
+          setPendingLateFee(Number((inv as any).pendingLateFee || 0));
+          setLateNote((inv as any).lateNote || "");
+          setContractId((inv as any).contractId || null);
         }
       };
       loadInvoice();
@@ -479,6 +487,84 @@ export default function InvoiceForm({
             </div>
           </div>
         )}
+
+        {(() => {
+          const savedLateItems = items.filter((it) => it.type === "Denda");
+          const savedLateTotal = savedLateItems.reduce(
+            (sum, it) => sum + (Number(it.subtotal) || Number(it.quantity) * Number(it.price) || 0),
+            0
+          );
+          const totalLate = savedLateTotal + pendingLateFee;
+          if (!editId || totalLate <= 0) return null;
+          return (
+            <div className="bg-rose-50 border border-rose-200 text-rose-900 px-4 py-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle size={18} className="text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[13px] font-bold text-rose-800">
+                    Info Denda Keterlambatan: {formatCurrency(totalLate, currency)}
+                  </p>
+                  <p className="text-[12px] text-rose-600 mt-0.5">
+                    {lateNote || savedLateItems[0]?.description || "Denda keterlambatan pengembalian unit dari Agreement."}
+                  </p>
+                  {pendingLateFee > 0 && savedLateTotal === 0 && (
+                    <p className="text-[11.5px] text-rose-700 font-medium mt-1">
+                      Denda ini belum masuk ke daftar item invoice di bawah. Klik tombol di samping jika ingin memasukkannya permanen ke invoice.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {pendingLateFee > 0 && savedLateTotal === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alreadyPaidBeforeLate =
+                        status === "Paid"
+                          ? grandTotal
+                          : paymentType === "DP"
+                          ? dpAmount
+                          : 0;
+                      setItems((prev) => [
+                        ...prev,
+                        {
+                          id: generateId(),
+                          type: "Denda",
+                          name: "Biaya Keterlambatan (Overtime)",
+                          description: lateNote || "Denda keterlambatan pengembalian unit",
+                          quantity: 1,
+                          price: pendingLateFee,
+                          subtotal: pendingLateFee,
+                        },
+                      ]);
+                      if (alreadyPaidBeforeLate > 0) {
+                        setPaymentType("DP");
+                        setDpAmount(alreadyPaidBeforeLate);
+                        if (!dpDate) {
+                          setDpDate(invoiceDate || new Date().toISOString().split("T")[0]);
+                        }
+                        setStatus("DP");
+                      }
+                      setPendingLateFee(0);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-semibold transition-colors"
+                  >
+                    + Masukkan ke Item Invoice
+                  </button>
+                )}
+                {contractId && (
+                  <Link
+                    href={`/admin/agreement?edit=${encodeURIComponent(contractId)}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-[12px] font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
+                  >
+                    <FileSignature size={13} />
+                    Lihat Agreement
+                  </Link>
+                )}
+              </div>
+            </div>
+          );
+        })()}
  
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <div className="xl:col-span-2 space-y-5">

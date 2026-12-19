@@ -12,6 +12,7 @@ const itemTypeTranslation: Record<string, string> = {
   "Paket Tour": "Tour Package",
   "Akomodasi": "Accommodation",
   "Kendaraan": "Vehicle",
+  "Denda": "Late Fee",
   "Custom": "Custom",
 };
 
@@ -180,33 +181,52 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
           </tr>
         </thead>
         <tbody>
-          {invoice.items.map((item, i) => (
+          {invoice.items.map((item, i) => {
+            const isLateFee = item.type === "Denda";
+            return (
             <tr
               key={item.id || `${item.name}-${i}`}
-              className={i % 2 === 0 ? "bg-white" : "bg-slate-50"}
+              className={
+                isLateFee
+                  ? "bg-rose-50/60"
+                  : i % 2 === 0
+                  ? "bg-white"
+                  : "bg-slate-50"
+              }
             >
               <td className="px-4 py-3 border-b border-slate-200">
-                <p className="font-semibold text-slate-800 text-[13px]">{item.name}</p>
+                <p className={`font-semibold text-[13px] ${isLateFee ? "text-rose-700" : "text-slate-800"}`}>
+                  {item.name}
+                </p>
                 {item.description && (
-                  <p className="text-[11.5px] text-slate-400 mt-0.5">{item.description}</p>
+                  <p className={`text-[11.5px] mt-0.5 ${isLateFee ? "text-rose-500" : "text-slate-400"}`}>
+                    {item.description}
+                  </p>
                 )}
               </td>
               <td className="px-4 py-3 border-b border-slate-200">
-                <span className="text-[10.5px] bg-orange-50 text-orange-600 px-2 py-0.5 rounded-full border border-orange-100 whitespace-nowrap">
+                <span
+                  className={`text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap font-medium ${
+                    isLateFee
+                      ? "bg-rose-100 text-rose-700 border-rose-200"
+                      : "bg-orange-50 text-orange-600 border-orange-100"
+                  }`}
+                >
                   {itemTypeTranslation[item.type] || item.type}
                 </span>
               </td>
-              <td className="px-4 py-3 text-center border-b border-slate-200 text-slate-700">
+              <td className={`px-4 py-3 text-center border-b border-slate-200 ${isLateFee ? "text-rose-700" : "text-slate-700"}`}>
                 {item.quantity}
               </td>
-              <td className="px-4 py-3 text-right border-b border-slate-200 text-slate-700">
+              <td className={`px-4 py-3 text-right border-b border-slate-200 ${isLateFee ? "text-rose-700" : "text-slate-700"}`}>
                 {formatCurrency(item.price, invoice.currency)}
               </td>
-              <td className="px-4 py-3 text-right border-b border-slate-200 font-semibold text-slate-800">
+              <td className={`px-4 py-3 text-right border-b border-slate-200 font-semibold ${isLateFee ? "text-rose-700" : "text-slate-800"}`}>
                 {formatCurrency(item.subtotal, invoice.currency)}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
 
