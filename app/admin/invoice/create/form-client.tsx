@@ -691,8 +691,8 @@ export default function InvoiceForm({
                                   {matchedVeh?.selfDrivePrice ? ` (${formatRupiah(matchedVeh.selfDrivePrice)})` : ""}
                                 </option>
                                 <option value="with_driver">
-                                  Dengan Driver — Tanpa Agreement
-                                  {matchedVeh?.withDriverPrice ? ` (${formatRupiah(matchedVeh.withDriverPrice)})` : ""}
+                                  Dengan Driver (12 jam/hari) — Tanpa Agreement
+                                  {matchedVeh?.withDriverPrice ? ` (${formatRupiah(matchedVeh.withDriverPrice)}/12 jam)` : ""}
                                 </option>
                               </select>
                             </div>

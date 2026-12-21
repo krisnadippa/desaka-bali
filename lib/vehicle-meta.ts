@@ -132,3 +132,41 @@ export function getVehicleModePrices(veh: {
 
   return { selfDrivePrice, withDriverPrice };
 }
+
+export function add12HoursToTime(time: string): { time: string; crossesMidnight: boolean } {
+  const [hStr, mStr] = (time || "09:00").split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  const safeH = Number.isFinite(h) ? h : 9;
+  const safeM = Number.isFinite(m) ? m : 0;
+  const total = safeH + 12;
+  const crossesMidnight = total >= 24;
+  const finalH = crossesMidnight ? total - 24 : total;
+  return {
+    time: `${String(finalH).padStart(2, "0")}:${String(safeM).padStart(2, "0")}`,
+    crossesMidnight,
+  };
+}
+
+export function computeServiceDays(
+  startDate: string,
+  endDate: string,
+  serviceMode: VehicleServiceMode,
+  pickupTime = "09:00",
+  returnTime = "21:00"
+): number {
+  if (!startDate) return 1;
+  if (!endDate || endDate <= startDate) return 1;
+  const s = new Date(`${startDate}T00:00:00`);
+  const e = new Date(`${endDate}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 1;
+  const diffDays = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+  if (serviceMode === "with_driver") {
+    const { crossesMidnight, time: plus12 } = add12HoursToTime(pickupTime);
+    if (crossesMidnight && diffDays === 1 && returnTime <= plus12) {
+      return 1;
+    }
+    return Math.max(1, diffDays + 1);
+  }
+  return Math.max(1, diffDays);
+}

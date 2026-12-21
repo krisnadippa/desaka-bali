@@ -25,7 +25,12 @@ import {
   getDateTimeConstraints,
   isRangeAvailableWithTime,
 } from "@/lib/rental-availability";
-import { getVehicleModePrices, type VehicleServiceMode } from "@/lib/vehicle-meta";
+import {
+  add12HoursToTime,
+  computeServiceDays,
+  getVehicleModePrices,
+  type VehicleServiceMode,
+} from "@/lib/vehicle-meta";
 
 const TIME_SLOTS = [
   "07:00",
@@ -113,6 +118,24 @@ export default function KendaraanDetailClient({
   const [serviceMode, setServiceMode] = useState<VehicleServiceMode>(() =>
     selfDrivePrice > 0 ? "self_drive" : withDriverPrice > 0 ? "with_driver" : "self_drive"
   );
+  const handleServiceModeChange = (mode: VehicleServiceMode) => {
+    setServiceMode(mode);
+    if (mode === "with_driver") {
+      const { time: nextRet, crossesMidnight } = add12HoursToTime(pickupTime);
+      setReturnTime(nextRet);
+      if (startDate && (!endDate || endDate < startDate)) {
+        if (crossesMidnight) {
+          const d = new Date(`${startDate}T00:00:00`);
+          d.setDate(d.getDate() + 1);
+          setEndDate(d.toISOString().split("T")[0]);
+        } else {
+          setEndDate(startDate);
+        }
+      }
+    } else {
+      setReturnTime(pickupTime);
+    }
+  };
   const dailyPrice =
     serviceMode === "with_driver" && withDriverPrice > 0
       ? withDriverPrice
@@ -120,8 +143,8 @@ export default function KendaraanDetailClient({
         ? selfDrivePrice
         : getDiscountedPrice(vehicle.pricePerDay, vehicle.discount);
   const rentalDays = useMemo(
-    () => computeRentalDays(startDate, endDate),
-    [startDate, endDate]
+    () => computeServiceDays(startDate, endDate, serviceMode, pickupTime, returnTime),
+    [startDate, endDate, serviceMode, pickupTime, returnTime]
   );
   const estimatedTotal = dailyPrice * rentalDays;
 
@@ -245,10 +268,10 @@ export default function KendaraanDetailClient({
         ``,
         `*Detail Kendaraan & Jadwal*`,
         `• Unit: ${vehicle.name} (${vehicle.type})`,
-        `• Layanan: ${serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci / Self Drive"}`,
+        `• Layanan: ${serviceMode === "with_driver" ? "Dengan Driver (12 jam/hari)" : "Lepas Kunci / Self Drive (24 jam/hari)"}`,
         `• Pengantaran: ${startDate} • Jam ${pickupTime}`,
         `• Pengembalian: ${effectiveEndDate} • Jam ${returnTime}`,
-        `• Durasi: ${rentalDays} hari`,
+        `• Durasi: ${serviceMode === "with_driver" ? `${rentalDays} hari (${rentalDays * 12} jam • 12 jam/hari)` : `${rentalDays} hari`}`,
         ``,
         `*Lokasi Pengantaran*`,
         `• Alamat: ${deliveryLocation.trim()}`,
@@ -408,7 +431,9 @@ export default function KendaraanDetailClient({
                     <span className="font-[family-name:var(--font-plus-jakarta)] text-[26px] font-extrabold text-[#C2410C] tabular-nums">
                       {formatRupiah(dailyPrice)}
                     </span>
-                    <span className="text-[13px] text-[#57534E]">/ hari</span>
+                    <span className="text-[13px] text-[#57534E]">
+                      {serviceMode === "with_driver" ? "/ 12 jam" : "/ hari"}
+                    </span>
                   </div>
                   {hasDiscount && (
                     <div className="text-[12.5px] text-[#A8A29E] line-through tabular-nums">
@@ -427,7 +452,7 @@ export default function KendaraanDetailClient({
                       {selfDrivePrice > 0 && (
                         <button
                           type="button"
-                          onClick={() => setServiceMode("self_drive")}
+                          onClick={() => handleServiceModeChange("self_drive")}
                           className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                             serviceMode === "self_drive"
                               ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
@@ -443,7 +468,7 @@ export default function KendaraanDetailClient({
                       {withDriverPrice > 0 && (
                         <button
                           type="button"
-                          onClick={() => setServiceMode("with_driver")}
+                          onClick={() => handleServiceModeChange("with_driver")}
                           className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                             serviceMode === "with_driver"
                               ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
@@ -452,11 +477,17 @@ export default function KendaraanDetailClient({
                         >
                           <p className="text-[12px] font-bold text-[#1C1917]">Dengan Driver</p>
                           <p className="text-[11px] text-[#C2410C] font-semibold mt-0.5">
-                            {formatRupiah(withDriverPrice)}/hari
+                            {formatRupiah(withDriverPrice)}/12 jam
                           </p>
                         </button>
                       )}
                     </div>
+                    {serviceMode === "with_driver" && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-800 leading-relaxed">
+                        <strong>Info Dengan Driver:</strong> Layanan dengan driver berlaku maksimal{" "}
+                        <strong>12 jam per hari</strong>. Jika sewa 2 hari, setiap hari tetap dihitung 12 jam (2 × 12 jam).
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -558,7 +589,13 @@ export default function KendaraanDetailClient({
                         <Clock className="w-3.5 h-3.5 text-[#57534E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <select
                           value={pickupTime}
-                          onChange={(e) => setPickupTime(e.target.value)}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setPickupTime(nextVal);
+                            if (serviceMode === "with_driver") {
+                              setReturnTime(add12HoursToTime(nextVal).time);
+                            }
+                          }}
                           className="w-full pl-8 pr-2 py-2.5 rounded-xl border border-[#E7E5E4] bg-white text-[13.5px] font-medium text-[#1C1917] focus:outline-none focus:border-[#C2410C]"
                         >
                           {TIME_SLOTS.map((t) => {
@@ -664,7 +701,9 @@ export default function KendaraanDetailClient({
                   <div className="flex items-center justify-between text-[13px] text-[#57534E]">
                     <span>Lama Sewa</span>
                     <span className="font-semibold text-[#1C1917]">
-                      {rentalDays} hari
+                      {serviceMode === "with_driver"
+                        ? `${rentalDays} hari (${rentalDays * 12} jam • 12 jam/hari)`
+                        : `${rentalDays} hari`}
                     </span>
                   </div>
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#E7E5E4]/60">

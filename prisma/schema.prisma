@@ -222,7 +222,10 @@ model Booking {
   dailyRate        Float
   totalPrice       Float
   notes            String?
+  serviceMode      String   @default("self_drive")
   status           String   @default("Pending")
+  paymentStatus    String   @default("Pending")
+  paidAmount       Float    @default(0)
   invoiceId        String?
   invoiceNumber    String?
   createdAt        DateTime @default(now())

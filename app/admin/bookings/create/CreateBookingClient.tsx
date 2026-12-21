@@ -10,6 +10,7 @@ import DatePickerField from "@/components/DatePickerField";
 import { useToast } from "@/components/admin/Toast";
 import { formatRupiah } from "@/lib/admin-data";
 import { getMinRemainingWithTime } from "@/lib/rental-availability";
+import { add12HoursToTime, computeServiceDays } from "@/lib/vehicle-meta";
 import type { BookingRecord } from "@/lib/booking-storage";
 import type { BookingVehicleOption } from "./page";
 
@@ -85,8 +86,8 @@ export default function CreateBookingClient({
   );
 
   const durationDays = useMemo(
-    () => computeDays(startDate, endDate),
-    [startDate, endDate]
+    () => computeServiceDays(startDate, endDate, serviceMode, pickupTime, returnTime),
+    [startDate, endDate, serviceMode, pickupTime, returnTime]
   );
   const totalPrice = dailyRate * durationDays;
 
@@ -120,6 +121,21 @@ export default function CreateBookingClient({
 
   const handleModeChange = (mode: "self_drive" | "with_driver") => {
     setServiceMode(mode);
+    if (mode === "with_driver") {
+      const { time: nextRet, crossesMidnight } = add12HoursToTime(pickupTime || "09:00");
+      setReturnTime(nextRet);
+      if (!isEdit && startDate) {
+        if (crossesMidnight) {
+          const d = new Date(`${startDate}T00:00:00`);
+          d.setDate(d.getDate() + 1);
+          setEndDate(d.toISOString().split("T")[0]);
+        } else {
+          setEndDate(startDate);
+        }
+      }
+    } else {
+      setReturnTime(pickupTime || "09:00");
+    }
     if (selectedVehicle) {
       const nextRate =
         mode === "with_driver" && selectedVehicle.withDriverPrice > 0
@@ -361,11 +377,16 @@ export default function CreateBookingClient({
                     <p className="text-[13px] font-bold text-slate-800">Dengan Driver</p>
                     <p className="text-[11.5px] text-slate-500 mt-0.5">
                       {selectedVehicle?.withDriverPrice
-                        ? `${formatRupiah(selectedVehicle.withDriverPrice)}/hari`
-                        : "Cukup sampai Invoice (tanpa Agreement)"}
+                        ? `${formatRupiah(selectedVehicle.withDriverPrice)}/12 jam (12 jam/hari)`
+                        : "12 jam/hari • tanpa Agreement"}
                     </p>
                   </button>
                 </div>
+                {serviceMode === "with_driver" && (
+                  <p className="text-[11.5px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+                    Mode <strong>Dengan Driver</strong> dihitung <strong>12 jam per hari</strong> (jika sewa 2 hari, tetap dihitung 12 jam/hari).
+                  </p>
+                )}
               </div>
 
               <div>
@@ -387,7 +408,13 @@ export default function CreateBookingClient({
                 label="Jam Pengambilan"
                 type="time"
                 value={pickupTime}
-                onChange={(e) => setPickupTime(e.target.value || "09:00")}
+                onChange={(e) => {
+                  const nextVal = e.target.value || "09:00";
+                  setPickupTime(nextVal);
+                  if (serviceMode === "with_driver") {
+                    setReturnTime(add12HoursToTime(nextVal).time);
+                  }
+                }}
                 id="bk-pickup-time"
               />
 

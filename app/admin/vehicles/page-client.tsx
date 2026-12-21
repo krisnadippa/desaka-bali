@@ -60,14 +60,6 @@ const typeOptions = [
 
 const locationOptions = [
   { value: "Bali", label: "Bali" },
-  { value: "Jakarta", label: "Jakarta" },
-  { value: "Labuan Bajo", label: "Labuan Bajo" },
-  { value: "Yogyakarta", label: "Yogyakarta" },
-  { value: "Malaysia", label: "Malaysia" },
-  { value: "China", label: "China" },
-  { value: "Vietnam", label: "Vietnam" },
-  { value: "Thailand", label: "Thailand" },
-  { value: "Malang", label: "Malang" },
 ];
 
 const defaultForm: Partial<Vehicle & { vehicleType: string }> = {
@@ -128,7 +120,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
   };
   const openEdit = (v: Vehicle) => {
     setEditing(v);
-    setForm({ ...v });
+    setForm({ ...v, locations: ["Bali"] });
     const meta = parseVehicleMeta(v.priceSettings);
     const units = Math.max(1, Number(v.totalUnits || 1));
     const paddedPlates = Array.from({ length: units }, (_, i) => meta.plateNumbers[i] || "");
@@ -466,7 +458,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                         }}
                       />
                       <CurrencyInput
-                        label="Harga Dengan Driver (Rp)"
+                        label="Harga Dengan Driver (Rp / 12 Jam)"
                         value={setting.priceWithDriver}
                         onChange={(val) => {
                           const updatedList = [...settingsList];

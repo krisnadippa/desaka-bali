@@ -91,8 +91,8 @@ export default function KendaraanClient({
       `Halo Desaka, saya ingin menyewa kendaraan:`,
       `• Kendaraan: ${veh.name} (${veh.type})`,
       `• Kapasitas: ${veh.capacity} orang`,
-      `• Opsi: ${veh.driverIncluded ? "Dengan Driver" : "Lepas Kunci / Self Drive"}`,
-      `• Tarif/Hari: ${formatRupiah(finalPrice)}`,
+      `• Opsi: ${veh.driverIncluded ? "Dengan Driver (12 jam/hari)" : "Lepas Kunci / Self Drive"}`,
+      `• Tarif/${veh.driverIncluded ? "12 Jam" : "Hari"}: ${formatRupiah(finalPrice)}`,
       startDate ? `• Tanggal Mulai: ${startDate}` : null,
       endDate ? `• Tanggal Selesai: ${endDate}` : null,
     ].filter(Boolean);
@@ -375,8 +375,15 @@ export default function KendaraanClient({
                             )}
                             <div className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#C2410C] tabular-nums whitespace-nowrap">
                               {formatRupiah(finalPrice)}
-                              <span className="text-[11px] font-normal text-[#57534E]">/day</span>
+                              <span className="text-[11px] font-normal text-[#57534E]">
+                                {veh.driverIncluded ? "/12 jam" : "/hari"}
+                              </span>
                             </div>
+                            {veh.driverIncluded && (
+                              <div className="text-[10.5px] text-amber-700 font-medium">
+                                Dengan Driver (12 jam/hari)
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
