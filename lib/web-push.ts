@@ -180,7 +180,12 @@ export async function sendPushToRoles(
         sent++;
       } catch (err: any) {
         failed++;
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
+        console.error(
+          "webpush.sendNotification error:",
+          err?.statusCode,
+          err?.body || err?.message || err
+        );
+        if (err?.statusCode === 410) {
           await removePushSubscription(sub.endpoint);
         }
       }

@@ -44,8 +44,9 @@ export async function POST(request: NextRequest) {
       userRole: role,
     });
 
+    let pushResult = { sent: 0, failed: 0 };
     if (body?.sendTest) {
-      await sendPushToRoles([role], {
+      pushResult = await sendPushToRoles([role], {
         title: "Notifikasi Desaka Aktif!",
         body: "Perangkat ini siap menerima notifikasi orderan, pengantaran, & pengembalian.",
         url: role === "runner" ? "/admin/agreement" : "/admin/bookings",
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, role, ...pushResult });
   } catch (error) {
     console.error("POST /api/push/subscribe error:", error);
     return NextResponse.json({ error: "Gagal menyimpan subscription" }, { status: 500 });

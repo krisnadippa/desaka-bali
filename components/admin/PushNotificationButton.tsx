@@ -66,6 +66,10 @@ export default function PushNotificationButton() {
       const existing = await reg.pushManager.getSubscription();
 
       if (existing) {
+        if (!window.confirm("Nonaktifkan notifikasi push HP di perangkat ini?")) {
+          setLoading(false);
+          return;
+        }
         await fetch("/api/push/subscribe", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
@@ -108,8 +112,14 @@ export default function PushNotificationButton() {
         }),
       });
 
+      const resJson = await res.json().catch(() => ({}));
       if (res.ok) {
         setSubscribed(true);
+        if (resJson?.sent === 0) {
+          alert(
+            `Perangkat tersimpan (role: ${resJson?.role || "-"}), tapi notif uji coba gagal terkirim (sent=0, failed=${resJson?.failed ?? 0}). Pastikan VAPID_PRIVATE_KEY di Vercel sudah benar.`
+          );
+        }
       }
     } catch (err) {
       console.error("Push toggle error:", err);
