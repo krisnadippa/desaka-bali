@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import prisma, { isDatabaseEnabled } from "./prisma";
 
 export interface PushPayload {
