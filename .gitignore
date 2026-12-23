@@ -45,3 +45,6 @@ next-env.d.ts
 .local-rental-contracts.json
 .local-bookings.json
 .local-invoices.json
+.local-activity-logs.json
+.local-push-subs.json
+.local-push-dispatch.json

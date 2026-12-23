@@ -24,6 +24,7 @@ import {
   Clock,
   FileSignature,
   LogOut,
+  Activity,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -90,6 +91,7 @@ const navItems: NavItem[] = [
       { label: "Report Travel", href: "/admin/reports?type=travel", icon: <MapPin size={16} /> },
     ],
   },
+  { label: "Aktivitas Staff", href: "/admin/activity", icon: <Activity size={18} />, superAdminOnly: true },
   { label: "Settings", href: "/admin/settings", icon: <Settings size={18} />, superAdminOnly: true },
 ];
 
@@ -233,7 +235,7 @@ function SidebarContent({
         </div>
       )}
 
-      <nav className="flex-1 overflow-y-auto py-4 px-3">
+      <nav className="flex-1 overflow-y-auto scrollbar-none py-4 px-3">
         {!collapsed && (
           <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 px-3 mb-2">
             Menu

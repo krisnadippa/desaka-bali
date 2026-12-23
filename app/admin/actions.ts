@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requireStaffAdmin, requireSuperAdmin } from "@/lib/auth-helper";
+import { logActivity } from "@/lib/activity-log";
 import { listContracts, updateContract } from "@/lib/rental-storage";
 import { createBooking, listBookings, updateBooking } from "@/lib/booking-storage";
 import { deriveInvoicePaymentSummary } from "@/lib/booking-sync";
@@ -32,7 +33,7 @@ async function handleError(error: any, defaultMessage: string) {
 
 // --- Tour Packages ---
 export async function saveTourPackage(rawData: any) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   try {
     const data = TourPackageSchema.parse(rawData);
     const isNew = !data.id || data.id === "new";
@@ -56,6 +57,13 @@ export async function saveTourPackage(rawData: any) {
       update: dbData,
       create: dbData,
     });
+    await logActivity({
+      actor: actor as any,
+      action: isNew ? "Buat Paket Tour" : "Edit Paket Tour",
+      module: "Katalog",
+      detail: data.name,
+      targetId: (result as any)?.id || null,
+    });
     revalidatePath("/admin/packages");
     revalidatePath("/destinasi");
     revalidatePath("/");
@@ -66,9 +74,16 @@ export async function saveTourPackage(rawData: any) {
 }
 
 export async function deleteTourPackage(id: string) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   try {
     await prisma.tourPackage.delete({ where: { id } });
+    await logActivity({
+      actor: actor as any,
+      action: "Hapus Paket Tour",
+      module: "Katalog",
+      detail: `Paket Tour ID: ${id}`,
+      targetId: id,
+    });
     revalidatePath("/admin/packages");
     revalidatePath("/destinasi");
     revalidatePath("/");
@@ -214,7 +229,7 @@ export async function deleteGalleryItem(id: string) {
 
 // --- Invoices ---
 export async function saveInvoice(rawData: any) {
-  await requireStaffAdmin();
+  const actor = await requireStaffAdmin();
   try {
     const data = InvoiceSchema.parse(rawData);
     const isNew = !rawData.id || rawData.id === "new" || rawData.id === "";
@@ -437,6 +452,19 @@ export async function saveInvoice(rawData: any) {
       }
     }
 
+    await logActivity({
+      actor: actor as any,
+      action:
+        data.status === "Cancelled"
+          ? "Batalkan Invoice"
+          : isNew
+            ? "Buat Invoice"
+            : "Edit Invoice",
+      module: "Invoice",
+      detail: `${data.invoiceNumber} • ${data.customerName} (Rp ${Number(data.grandTotal || 0).toLocaleString("id-ID")})`,
+      targetId: savedId || null,
+    });
+
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/bookings/schedule");
     revalidatePath("/admin/agreement");
@@ -449,9 +477,17 @@ export async function saveInvoice(rawData: any) {
 }
 
 export async function deleteInvoice(id: string) {
-  await requireStaffAdmin();
+  const actor = await requireStaffAdmin();
   try {
+    const existing = await prisma.invoice.findUnique({ where: { id } }).catch(() => null);
     await prisma.invoice.delete({ where: { id } });
+    await logActivity({
+      actor: actor as any,
+      action: "Hapus Invoice",
+      module: "Invoice",
+      detail: existing ? `${(existing as any).invoiceNumber} • ${(existing as any).customerName}` : id,
+      targetId: id,
+    });
     revalidatePath("/admin/invoice/list");
   } catch (error) {
     return handleError(error, "Gagal menghapus invoice");
@@ -526,7 +562,7 @@ export async function getInvoiceById(id: string) {
 
 // --- Expenses ---
 export async function saveExpense(rawData: any) {
-  await requireStaffAdmin();
+  const actor = await requireStaffAdmin();
   try {
     const data = ExpenseSchema.parse(rawData);
     const isNew = !rawData.id || String(rawData.id).length < 10;
@@ -562,6 +598,14 @@ export async function saveExpense(rawData: any) {
       });
     }
 
+    await logActivity({
+      actor: actor as any,
+      action: isNew ? "Tambah Expense" : "Edit Expense",
+      module: "Expense",
+      detail: `${data.name} (Rp ${Number(data.amount || 0).toLocaleString("id-ID")})`,
+      targetId: (result as any)?.id || null,
+    });
+
     revalidatePath("/admin/invoice/expense");
     revalidatePath("/admin/invoice/list");
     return result;
@@ -571,9 +615,16 @@ export async function saveExpense(rawData: any) {
 }
 
 export async function deleteExpense(id: string, invoiceId: string) {
-  await requireStaffAdmin();
+  const actor = await requireStaffAdmin();
   try {
     await prisma.expense.delete({ where: { id } });
+    await logActivity({
+      actor: actor as any,
+      action: "Hapus Expense",
+      module: "Expense",
+      detail: `Expense ID: ${id} (Invoice: ${invoiceId})`,
+      targetId: id,
+    });
     
     const invoice = await prisma.invoice.findUnique({
       where: { id: invoiceId },

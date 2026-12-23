@@ -4,6 +4,7 @@ import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { listBookings } from "@/lib/booking-storage";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { RentalFormData } from "@/lib/rental-agreement";
+import { logActivity } from "@/lib/activity-log";
 import {
   createContract,
   deleteContract,
@@ -11,6 +12,16 @@ import {
   listContracts,
   updateContract,
 } from "@/lib/rental-storage";
+
+async function getSessionUser() {
+  try {
+    const session = await auth();
+    if (session?.user) return session.user as any;
+  } catch {
+    // ignore
+  }
+  return isDatabaseEnabled ? null : { name: "Admin", role: "admin" };
+}
 
 async function isAdminSession(): Promise<boolean> {
   if (!isDatabaseEnabled) {
@@ -269,6 +280,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
       const created = await createContract(incomingData as RentalFormData);
+      const actor = await getSessionUser();
+      if (actor) {
+        await logActivity({
+          actor,
+          action: "Buat Agreement",
+          module: "Agreement",
+          detail: `${created.id} • ${created.data.renterName} (${created.data.vehicleName}${created.data.policeNumber ? ` • ${created.data.policeNumber}` : ""})`,
+          targetId: created.id,
+        });
+      }
       return NextResponse.json({
         id: created.id,
         data: created.data,
@@ -323,6 +344,17 @@ export async function POST(request: NextRequest) {
           : existing.data.carPhotos,
       };
       const updated = await updateContract(id, merged);
+      const actor = await getSessionUser();
+      if (actor && updated) {
+        const returnedJustMarked = !existing.data.returned && Boolean(updated.data.returned);
+        await logActivity({
+          actor,
+          action: returnedJustMarked ? "Tandai Unit Kembali" : "Edit Agreement",
+          module: returnedJustMarked ? "Pengembalian" : "Agreement",
+          detail: `${updated.id} • ${updated.data.renterName} (${updated.data.vehicleName}${updated.data.policeNumber ? ` • ${updated.data.policeNumber}` : ""})`,
+          targetId: updated.id,
+        });
+      }
       return NextResponse.json({
         id: updated!.id,
         data: updated!.data,
@@ -392,12 +424,24 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
+    const existing = await getContractById(id);
     const deleted = await deleteContract(id);
     if (!deleted) {
       return NextResponse.json(
         { error: "Data kontrak tidak ditemukan" },
         { status: 404 }
       );
+    }
+
+    const actor = await getSessionUser();
+    if (actor) {
+      await logActivity({
+        actor,
+        action: "Hapus Agreement",
+        module: "Agreement",
+        detail: `${id} • ${existing?.data?.renterName || ""}`.trim(),
+        targetId: id,
+      });
     }
 
     return NextResponse.json({ success: true });

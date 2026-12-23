@@ -4,6 +4,8 @@ import { auth } from "@/auth";
 import prisma, { isDatabaseEnabled } from "@/lib/prisma";
 import { isRangeAvailableWithTime } from "@/lib/rental-availability";
 import { enrichBookingsWithInvoices } from "@/lib/booking-sync";
+import { logActivity } from "@/lib/activity-log";
+import { sendPushToRoles } from "@/lib/web-push";
 import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
 import {
   createBooking,
@@ -12,6 +14,16 @@ import {
   listBookings,
   updateBooking,
 } from "@/lib/booking-storage";
+
+async function getAdminUser() {
+  try {
+    const session = await auth();
+    if (session?.user) return session.user as any;
+  } catch {
+    // ignore
+  }
+  return isDatabaseEnabled ? null : { name: "Admin", role: "admin" };
+}
 
 async function isAdminSession(): Promise<boolean> {
   if (!isDatabaseEnabled) return true;
@@ -130,6 +142,26 @@ export async function POST(request: NextRequest) {
     });
 
     revalidatePath("/admin/bookings");
+    try {
+      await sendPushToRoles(["admin", "superadmin"], {
+        title: "Orderan Booking Baru!",
+        body: `${customerName} • ${vehicleName} (${startDate} jam ${pickupTime})`,
+        url: "/admin/bookings",
+        tag: `new-booking-${booking.id}`,
+      });
+    } catch {
+      // non-blocking push
+    }
+    const actor = await getAdminUser();
+    if (actor) {
+      await logActivity({
+        actor,
+        action: "Buat Booking",
+        module: "Booking",
+        detail: `${booking.bookingCode} • ${customerName} (${vehicleName})`,
+        targetId: booking.id,
+      });
+    }
     return NextResponse.json({ booking });
   } catch (error) {
     console.error("POST /api/bookings error:", error);
@@ -222,6 +254,17 @@ export async function PATCH(request: NextRequest) {
         revalidatePath(`/kendaraan/${existing.vehicleId}`);
       }
 
+      const actor = await getAdminUser();
+      if (actor) {
+        await logActivity({
+          actor,
+          action: "Setujui Booking",
+          module: "Booking",
+          detail: `${existing.bookingCode} • ${existing.customerName} (${existing.vehicleName}) → Invoice ${invoiceNumber}`,
+          targetId: id,
+        });
+      }
+
       return NextResponse.json({ booking: updated });
     }
 
@@ -230,6 +273,16 @@ export async function PATCH(request: NextRequest) {
       revalidatePath("/admin/bookings");
       if (existing.vehicleId) {
         revalidatePath(`/kendaraan/${existing.vehicleId}`);
+      }
+      const actor = await getAdminUser();
+      if (actor) {
+        await logActivity({
+          actor,
+          action: "Tolak Booking",
+          module: "Booking",
+          detail: `${existing.bookingCode} • ${existing.customerName} (${existing.vehicleName})`,
+          targetId: id,
+        });
       }
       return NextResponse.json({ booking: updated });
     }
@@ -309,6 +362,17 @@ export async function PUT(request: NextRequest) {
       revalidatePath(`/kendaraan/${vehicleId}`);
     }
 
+    const actor = await getAdminUser();
+    if (actor) {
+      await logActivity({
+        actor,
+        action: "Edit Booking",
+        module: "Booking",
+        detail: `${existing.bookingCode} • ${updated?.customerName || existing.customerName} (${updated?.vehicleName || existing.vehicleName})`,
+        targetId: id,
+      });
+    }
+
     return NextResponse.json({ booking: updated });
   } catch (error) {
     console.error("PUT /api/bookings error:", error);
@@ -341,6 +405,16 @@ export async function DELETE(request: NextRequest) {
     revalidatePath("/admin/bookings");
     if (existing?.vehicleId) {
       revalidatePath(`/kendaraan/${existing.vehicleId}`);
+    }
+    const actor = await getAdminUser();
+    if (actor) {
+      await logActivity({
+        actor,
+        action: "Hapus Booking",
+        module: "Booking",
+        detail: `${existing?.bookingCode || id} • ${existing?.customerName || ""}`.trim(),
+        targetId: id,
+      });
     }
     return NextResponse.json({ success: true });
   } catch (error) {

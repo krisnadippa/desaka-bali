@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { calculateLateFee } from "@/lib/rental-agreement";
 import { CurrencyInput } from "@/components/admin/FormFields";
+import PushNotificationButton from "@/components/admin/PushNotificationButton";
 
 interface TopbarProps {
   onToggleSidebar: () => void;
@@ -166,6 +167,8 @@ export default function AdminTopbar({
       <div className="flex-1" />
 
       <div className="ml-auto flex items-center gap-2">
+        <PushNotificationButton />
+
         {/* Notifications Bell */}
         <div ref={dropdownRef} className="relative">
           <button

@@ -5,6 +5,7 @@ import prisma, { isDatabaseEnabled } from "@/lib/prisma";
 import { listBookings } from "@/lib/booking-storage";
 import { calculateRentalFinancials } from "@/lib/rental-agreement";
 import { getContractById, listContracts, updateContract } from "@/lib/rental-storage";
+import { logActivity } from "@/lib/activity-log";
 
 async function isAdminSession(): Promise<boolean> {
   if (!isDatabaseEnabled) return true;
@@ -253,6 +254,23 @@ export async function PATCH(request: NextRequest) {
     revalidatePath("/admin/agreement/schedule");
     revalidatePath("/admin/bookings/schedule");
     revalidatePath("/admin/bookings");
+
+    let actor: any = isDatabaseEnabled ? null : { name: "Admin", role: "admin" };
+    try {
+      const session = await auth();
+      if (session?.user) actor = session.user;
+    } catch {
+      // ignore
+    }
+    if (actor) {
+      await logActivity({
+        actor,
+        action: nextReturned ? "Tandai Unit Kembali" : "Ubah Status Pengembalian",
+        module: "Pengembalian",
+        detail: `${d.renterName} • ${d.vehicleName}${d.policeNumber ? ` (${d.policeNumber})` : ""}${lateFee > 0 ? ` • Denda Rp ${lateFee.toLocaleString("id-ID")}` : ""}`,
+        targetId: contractId,
+      });
+    }
 
     return NextResponse.json({ success: true, returned: nextReturned, lateFee });
   } catch (error) {
