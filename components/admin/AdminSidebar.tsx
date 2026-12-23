@@ -141,7 +141,7 @@ export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose, userRo
     <>
       {/* Desktop sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 z-40 flex flex-col transition-all duration-300
+        className={`fixed top-0 left-0 h-dvh bg-white border-r border-slate-200 z-40 flex flex-col overflow-hidden transition-all duration-300
           ${isOpen ? "w-64" : "w-16"}
           hidden lg:flex`}
       >
@@ -160,11 +160,11 @@ export default function AdminSidebar({ isOpen, mobileOpen, onMobileClose, userRo
 
       {/* Mobile sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full w-64 bg-white border-r border-slate-200 z-40 flex flex-col transition-transform duration-300
+        className={`fixed top-0 left-0 h-dvh w-64 bg-white border-r border-slate-200 z-40 flex flex-col overflow-hidden transition-transform duration-300
           ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
           flex lg:hidden`}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 flex-shrink-0">
           <span className="text-[15px] font-semibold text-slate-800">Desaka Admin</span>
           <button
             onClick={onMobileClose}
@@ -235,7 +235,7 @@ function SidebarContent({
         </div>
       )}
 
-      <nav className="flex-1 overflow-y-auto scrollbar-none py-4 px-3">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-4 px-3">
         {!collapsed && (
           <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 px-3 mb-2">
             Menu

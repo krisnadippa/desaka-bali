@@ -190,7 +190,7 @@ export default function AdminTopbar({
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden">
+            <div className="fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-[13.5px] font-bold text-slate-800">
@@ -215,7 +215,7 @@ export default function AdminTopbar({
                 </button>
               </div>
 
-              <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-[70dvh] sm:max-h-[380px] overflow-y-auto divide-y divide-slate-100">
                 {totalCount === 0 ? (
                   <div className="p-6 text-center text-[12.5px] text-slate-400">
                     Semua aman! Tidak ada booking menunggu ACC atau keterlambatan pengembalian.
