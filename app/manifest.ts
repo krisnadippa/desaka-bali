@@ -12,13 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait-primary",
     icons: [
       {
-        src: "/images/logodesaka.png",
+        src: "/images/logodesaka.png?v=2",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/images/logodesaka.png",
+        src: "/images/logodesaka.png?v=2",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",

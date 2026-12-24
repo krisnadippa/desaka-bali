@@ -1,20 +1,22 @@
 {
-  "name": "Desaka Travel",
-  "short_name": "Desaka",
+  "name": "Desaka Bali — Tour & Rental",
+  "short_name": "Desaka Bali",
   "icons": [
     {
-      "src": "/android-chrome-192x192.png",
+      "src": "/images/logodesaka.png?v=2",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/android-chrome-512x512.png",
+      "src": "/images/logodesaka.png?v=2",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#EA580C",
+  "background_color": "#FAF9F6",
   "display": "standalone",
-  "start_url": "/"
+  "start_url": "/admin"
 }
