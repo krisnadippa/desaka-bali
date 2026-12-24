@@ -68,6 +68,7 @@ export const metadata: Metadata = {
 };
 
 import SmoothScroll from "@/components/smooth-scroll";
+import { LanguageProvider } from "@/components/LanguageProvider";
 
 export default function RootLayout({
   children,
@@ -80,7 +81,9 @@ export default function RootLayout({
       className={`${outfit.variable} ${plusJakartaSans.variable} ${beVietnamPro.variable} ${redHatMono.variable} antialiased`}
     >
       <body className="font-outfit bg-white text-slate-800">
-        <SmoothScroll>{children}</SmoothScroll>
+        <LanguageProvider>
+          <SmoothScroll>{children}</SmoothScroll>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -215,7 +215,10 @@ export default function AdminTopbar({
                 </button>
               </div>
 
-              <div className="max-h-[70dvh] sm:max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+              <div
+                data-lenis-prevent
+                className="max-h-[70dvh] sm:max-h-[380px] overflow-y-auto divide-y divide-slate-100"
+              >
                 {totalCount === 0 ? (
                   <div className="p-6 text-center text-[12.5px] text-slate-400">
                     Semua aman! Tidak ada booking menunggu ACC atau keterlambatan pengembalian.

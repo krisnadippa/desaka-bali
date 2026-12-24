@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRupiah, type Vehicle } from "@/lib/admin-data";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 
 const VEHICLE_TYPES = ["All", "Car", "Mini Bus", "Bus", "Motorcycle"];
 
@@ -56,6 +57,8 @@ export default function KendaraanClient({
   bookedRangesByVehicleId?: Record<string, BookedDateRange[]>;
 }) {
   const searchParams = useSearchParams();
+  const { lang } = useLanguage();
+  const isId = lang === "id";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedType, setSelectedType] = useState(() =>
     mapQueryVehicleType(searchParams.get("type"))
@@ -137,28 +140,29 @@ export default function KendaraanClient({
               href="/kendaraan"
               className="text-[14px] leading-[20px] font-semibold text-[#C2410C] transition-colors duration-150"
             >
-              Car Rental
+              {isId ? "Sewa Kendaraan" : "Car Rental"}
             </Link>
             <Link
               href="/#deals"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              Deals
+              {isId ? "Promo" : "Deals"}
             </Link>
             <Link
-              href="/#about"
+              href="/about"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              About Us
+              {isId ? "Tentang Kami" : "About Us"}
             </Link>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher className="hidden sm:inline-flex" />
             <Link
-              href="/#about"
+              href="/about"
               className="hidden sm:inline-flex items-center justify-center gap-2 px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] leading-[20px] font-semibold hover:opacity-95 transition-opacity duration-150"
             >
-              Contact
+              {isId ? "Kontak" : "Contact"}
             </Link>
             <button
               type="button"
@@ -185,11 +189,11 @@ export default function KendaraanClient({
             <Link href="/#deals" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
               Deals
             </Link>
-            <Link href="/#about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
+            <Link href="/about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
               About Us
             </Link>
             <Link
-              href="/#about"
+              href="/about"
               onClick={() => setMobileMenuOpen(false)}
               className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
             >
@@ -205,13 +209,23 @@ export default function KendaraanClient({
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
             <div className="max-w-2xl space-y-3">
               <span className="inline-block text-[12px] leading-[16px] font-semibold uppercase tracking-[0.12em] text-[#B45309]">
-                TRUSTED FLEET &amp; CAR RENTAL
+                {isId ? "ARMADA TERPERCAYA & SEWA KENDARAAN" : "TRUSTED FLEET & CAR RENTAL"}
               </span>
               <h1 className="font-[family-name:var(--font-plus-jakarta)] text-[34px] sm:text-[44px] leading-[1.12] tracking-[-0.6px] font-extrabold text-[#1C1917]">
-                Comfortable Rides for Every <span className="text-[#EA580C]">Journey</span>
+                {isId ? (
+                  <>
+                    Perjalanan Nyaman untuk Setiap <span className="text-[#EA580C]">Destinasi</span>
+                  </>
+                ) : (
+                  <>
+                    Comfortable Rides for Every <span className="text-[#EA580C]">Journey</span>
+                  </>
+                )}
               </h1>
               <p className="text-[16px] leading-[24px] text-[#57534E] max-w-xl">
-                Well-maintained MPVs, minibuses, tour buses, and motorcycles available for self-drive or with an experienced driver.
+                {isId
+                  ? "MPV, minibus, bus wisata, dan motor terawat tersedia untuk lepas kunci (24 jam) maupun dengan driver (12 jam/hari)."
+                  : "Well-maintained MPVs, minibuses, tour buses, and motorcycles available for self-drive (24 hrs) or with an experienced driver (12 hrs/day)."}
               </p>
             </div>
 
@@ -462,7 +476,7 @@ export default function KendaraanClient({
                   </Link>
                 </li>
                 <li>
-                  <Link href="/#about" className="hover:text-[#C2410C] transition-colors">
+                  <Link href="/about" className="hover:text-[#C2410C] transition-colors">
                     Contact
                   </Link>
                 </li>

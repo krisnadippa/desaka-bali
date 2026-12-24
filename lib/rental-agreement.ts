@@ -301,8 +301,8 @@ export function calculateLateFee(
 
 export async function compressImageToBase64(
   file: File,
-  maxWidth = 1000,
-  quality = 0.72
+  maxWidth = 800,
+  quality = 0.65
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

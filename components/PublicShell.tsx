@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 
 export function PublicNavbar({
   active = "home",
 }: {
-  active?: "home" | "destinasi" | "kendaraan";
+  active?: "home" | "destinasi" | "kendaraan" | "about";
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { lang } = useLanguage();
+  const isId = lang === "id";
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E7E5E4]/40">
@@ -44,7 +47,7 @@ export function PublicNavbar({
                 : "font-normal text-[#57534E] hover:text-[#C2410C]"
             }`}
           >
-            Destinations
+            {isId ? "Destinasi" : "Destinations"}
           </Link>
           <Link
             href="/kendaraan"
@@ -54,28 +57,33 @@ export function PublicNavbar({
                 : "font-normal text-[#57534E] hover:text-[#C2410C]"
             }`}
           >
-            Car Rental
+            {isId ? "Sewa Kendaraan" : "Car Rental"}
           </Link>
           <Link
             href="/#deals"
             className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
           >
-            Deals
+            {isId ? "Promo" : "Deals"}
           </Link>
           <Link
-            href="/#about"
-            className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
+            href="/about"
+            className={`text-[14px] leading-[20px] transition-colors duration-150 ${
+              active === "about"
+                ? "font-semibold text-[#C2410C]"
+                : "font-normal text-[#57534E] hover:text-[#C2410C]"
+            }`}
           >
-            About Us
+            {isId ? "Tentang Kami" : "About Us"}
           </Link>
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <LanguageSwitcher className="hidden sm:inline-flex" />
           <Link
-            href="/#about"
+            href="/about"
             className="hidden sm:inline-flex items-center justify-center gap-2 px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] leading-[20px] font-semibold hover:opacity-95 transition-opacity duration-150"
           >
-            Contact
+            {isId ? "Kontak" : "Contact"}
           </Link>
           <button
             type="button"
@@ -94,24 +102,27 @@ export function PublicNavbar({
             Home
           </Link>
           <Link href="/destinasi" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-            Destinations
+            {isId ? "Destinasi" : "Destinations"}
           </Link>
           <Link href="/kendaraan" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-            Car Rental
+            {isId ? "Sewa Kendaraan" : "Car Rental"}
           </Link>
           <Link href="/#deals" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-            Deals
+            {isId ? "Promo" : "Deals"}
           </Link>
-          <Link href="/#about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-            About Us
+          <Link href="/about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
+            {isId ? "Tentang Kami" : "About Us"}
           </Link>
-          <Link
-            href="/#about"
-            onClick={() => setMobileMenuOpen(false)}
-            className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
-          >
-            Contact
-          </Link>
+          <div className="pt-1 flex items-center justify-between gap-2">
+            <LanguageSwitcher />
+            <Link
+              href="/about"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
+            >
+              {isId ? "Kontak" : "Contact"}
+            </Link>
+          </div>
         </div>
       )}
     </header>
@@ -119,6 +130,8 @@ export function PublicNavbar({
 }
 
 export function PublicFooter() {
+  const { lang } = useLanguage();
+  const isId = lang === "id";
   return (
     <footer className="bg-[#FAF1E4] text-[#1C1917] border-t border-[#E7E5E4]/60">
       <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 flex flex-col gap-10">
@@ -126,22 +139,22 @@ export function PublicFooter() {
           <div className="border-t border-[#1C1917] pt-3 flex flex-col gap-4">
             <div className="flex items-center gap-2 text-[11px] leading-[14px] font-semibold tracking-[0.08em] uppercase text-[#1C1917]">
               <span className="inline-block w-2 h-2 rounded-full bg-[#1C1917]" aria-hidden="true" />
-              <span>SERVICES</span>
+              <span>{isId ? "LAYANAN" : "SERVICES"}</span>
             </div>
             <ul className="flex flex-col gap-1.5 text-[14px] leading-[22px] text-[#1C1917]">
               <li>
                 <Link href="/destinasi" className="hover:text-[#C2410C] transition-colors">
-                  Travel Packages
+                  {isId ? "Paket Wisata" : "Travel Packages"}
                 </Link>
               </li>
               <li>
                 <Link href="/kendaraan" className="hover:text-[#C2410C] transition-colors">
-                  Car Rental
+                  {isId ? "Sewa Kendaraan" : "Car Rental"}
                 </Link>
               </li>
               <li>
                 <Link href="/#how-to-book" className="hover:text-[#C2410C] transition-colors">
-                  How to Book
+                  {isId ? "Cara Booking" : "How to Book"}
                 </Link>
               </li>
             </ul>
@@ -185,7 +198,7 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/#about" className="hover:text-[#C2410C] transition-colors">
+                <Link href="/about" className="hover:text-[#C2410C] transition-colors">
                   Contact
                 </Link>
               </li>

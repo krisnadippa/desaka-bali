@@ -235,7 +235,10 @@ function SidebarContent({
         </div>
       )}
 
-      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-4 px-3">
+      <nav
+        data-lenis-prevent
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-4 px-3"
+      >
         {!collapsed && (
           <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 px-3 mb-2">
             Menu

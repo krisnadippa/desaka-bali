@@ -19,8 +19,9 @@ const nextConfig: any = {
     ignoreBuildErrors: true,
   },
   experimental: {
+    proxyClientMaxBodySize: "25mb",
     serverActions: {
-      bodySizeLimit: "10mb",
+      bodySizeLimit: "25mb",
     },
   },
 };

@@ -12,7 +12,7 @@ export default async function Page() {
     }),
     prisma.vehicle.findMany({
       where: { status: "Active" },
-      take: 3,
+      take: 4,
     }),
     prisma.bundle.findMany({
       where: { status: "Active" },

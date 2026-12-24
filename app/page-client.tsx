@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import DatePickerField from "@/components/DatePickerField";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 import {
   ArrowRight,
   Award,
@@ -324,6 +325,8 @@ export default function PageClient({
   mice,
 }: PageClientProps) {
   const router = useRouter();
+  const { lang } = useLanguage();
+  const isId = lang === "id";
   const [activeTab, setActiveTab] = useState<SearchTabId>("car");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -411,35 +414,36 @@ export default function PageClient({
               href="/destinasi"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              Destinations
+              {isId ? "Destinasi" : "Destinations"}
             </Link>
             <Link
               href="/kendaraan"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              Car Rental
+              {isId ? "Sewa Kendaraan" : "Car Rental"}
             </Link>
             <Link
               href="#deals"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              Deals
+              {isId ? "Promo" : "Deals"}
             </Link>
             <Link
-              href="#about"
+              href="/about"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
-              About Us
+              {isId ? "Tentang Kami" : "About Us"}
             </Link>
           </nav>
 
           {/* Header Actions */}
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher className="hidden sm:inline-flex" />
             <Link
-              href="#about"
+              href="/about"
               className="hidden sm:inline-flex items-center justify-center gap-2 px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] leading-[20px] font-semibold hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] transition-opacity duration-150"
             >
-              Contact
+              {isId ? "Kontak" : "Contact"}
             </Link>
 
             <button
@@ -468,36 +472,39 @@ export default function PageClient({
               onClick={() => setMobileMenuOpen(false)}
               className="py-1.5 text-[14px] text-[#57534E]"
             >
-              Destinations
+              {isId ? "Destinasi" : "Destinations"}
             </Link>
             <Link
               href="/kendaraan"
               onClick={() => setMobileMenuOpen(false)}
               className="py-1.5 text-[14px] text-[#57534E]"
             >
-              Car Rental
+              {isId ? "Sewa Kendaraan" : "Car Rental"}
             </Link>
             <Link
               href="#deals"
               onClick={() => setMobileMenuOpen(false)}
               className="py-1.5 text-[14px] text-[#57534E]"
             >
-              Deals
+              {isId ? "Promo" : "Deals"}
             </Link>
             <Link
-              href="#about"
+              href="/about"
               onClick={() => setMobileMenuOpen(false)}
               className="py-1.5 text-[14px] text-[#57534E]"
             >
-              About Us
+              {isId ? "Tentang Kami" : "About Us"}
             </Link>
-            <Link
-              href="#about"
-              onClick={() => setMobileMenuOpen(false)}
-              className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
-            >
-              Contact
-            </Link>
+            <div className="pt-1 flex items-center justify-between gap-2">
+              <LanguageSwitcher />
+              <Link
+                href="/about"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
+              >
+                {isId ? "Kontak" : "Contact"}
+              </Link>
+            </div>
           </div>
         )}
       </header>
@@ -523,17 +530,29 @@ export default function PageClient({
             {/* Hero Copy */}
             <div className="max-w-xl flex flex-col gap-4 mb-8">
               <span className="text-[12px] leading-[16px] font-semibold uppercase tracking-widest text-[#B45309]">
-                EXPLORE THE WORLD
+                {isId ? "JELAJAHI BALI & NUSANTARA" : "EXPLORE THE WORLD"}
               </span>
 
               <h1 className="font-[family-name:var(--font-plus-jakarta)] text-[32px] leading-[38px] tracking-[-0.5px] md:text-[56px] md:leading-[62px] md:tracking-[-1px] font-extrabold text-[#1C1917] text-balance">
-                Your Trip,
-                <br />
-                Our <span className="text-[#EA580C]">Passion</span>
+                {isId ? (
+                  <>
+                    Perjalanan Anda,
+                    <br />
+                    Komitmen <span className="text-[#EA580C]">Kami</span>
+                  </>
+                ) : (
+                  <>
+                    Your Trip,
+                    <br />
+                    Our <span className="text-[#EA580C]">Passion</span>
+                  </>
+                )}
               </h1>
 
               <p className="text-[16px] leading-[24px] text-[#57534E] text-pretty max-w-md">
-                Discover breathtaking destinations, exclusive deals, and unforgettable experiences.
+                {isId
+                  ? "Temukan destinasi menawan, sewa kendaraan terawat, dan pengalaman liburan tak terlupakan."
+                  : "Discover breathtaking destinations, exclusive deals, and unforgettable experiences."}
               </p>
             </div>
 
@@ -562,7 +581,15 @@ export default function PageClient({
                         }`}
                         aria-hidden="true"
                       />
-                      <span>{tab.label}</span>
+                      <span>
+                        {tab.id === "car"
+                          ? isId
+                            ? "Sewa Kendaraan"
+                            : "Car Rental"
+                          : isId
+                            ? "Paket Tour"
+                            : "Tour Packages"}
+                      </span>
                     </button>
                   );
                 })}
@@ -581,7 +608,7 @@ export default function PageClient({
                       {/* Pick-up Location */}
                       <label className="lg:col-span-3 flex flex-col gap-1 px-2 py-1 rounded hover:bg-[#FEF9EC]/50 transition-colors">
                         <span className="text-[12px] leading-[16px] text-[#57534E]">
-                          Pick-up Location
+                          {isId ? "Lokasi Pengantaran" : "Pick-up Location"}
                         </span>
                         <div className="flex items-center justify-between gap-1">
                           <input
@@ -751,10 +778,10 @@ export default function PageClient({
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-col gap-1">
                 <span className="text-[12px] leading-[16px] font-semibold uppercase tracking-wider text-[#B45309]">
-                  EXPLORE TOP DESTINATIONS
+                  {isId ? "JELAJAHI DESTINASI POPULER" : "EXPLORE TOP DESTINATIONS"}
                 </span>
                 <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[28px] leading-[34px] tracking-[-0.3px] font-bold text-[#1C1917]">
-                  Popular Destinations
+                  {isId ? "Destinasi Populer" : "Popular Destinations"}
                 </h2>
               </div>
 
@@ -762,7 +789,7 @@ export default function PageClient({
                 href="/destinasi"
                 className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-white text-[#C2410C] text-[14px] leading-[20px] font-semibold hover:bg-[#FEF3C7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] transition-colors duration-150"
               >
-                <span>View All Destinations</span>
+                <span>{isId ? "Lihat Semua Destinasi" : "View All Destinations"}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
@@ -860,6 +887,108 @@ export default function PageClient({
           </div>
         </section>
 
+        {/* Explore Our Car Rental Section */}
+        <section id="car-rental" className="pb-12">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] leading-[16px] font-semibold uppercase tracking-wider text-[#B45309]">
+                  {isId ? "JELAJAHI SEWA KENDARAAN" : "EXPLORE OUR CAR RENTAL"}
+                </span>
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[28px] leading-[34px] tracking-[-0.3px] font-bold text-[#1C1917]">
+                  {isId ? "Armada & Sewa Kendaraan Populer" : "Popular Vehicles & Rentals"}
+                </h2>
+              </div>
+
+              <Link
+                href="/kendaraan"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-white text-[#C2410C] text-[14px] leading-[20px] font-semibold hover:bg-[#FEF3C7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] transition-colors duration-150"
+              >
+                <span>{isId ? "Lihat Semua Kendaraan" : "View All Vehicles"}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+              {vehicles
+                .filter((v) => v.status !== "Inactive")
+                .slice(0, 4)
+                .map((veh, idx) => {
+                  const priceColors = [
+                    "text-[#1C1917]",
+                    "text-[#15803D]",
+                    "text-[#C2410C]",
+                    "text-[#B45309]",
+                  ];
+                  const firstImg =
+                    veh.imageUrl
+                      ?.split(",")
+                      .map((u) => u.trim())
+                      .filter(Boolean)[0] || "/images/gambarsatu1.jpeg";
+                  const finalPrice =
+                    veh.discount && veh.discount > 0
+                      ? Math.round(veh.pricePerDay * (1 - veh.discount / 100))
+                      : veh.pricePerDay;
+                  return (
+                    <Link
+                      key={veh.id}
+                      href={`/kendaraan/${encodeURIComponent(veh.id)}`}
+                      className="block h-full"
+                    >
+                      <article className="h-full bg-white rounded-2xl overflow-hidden shadow-md border border-[#E7E5E4]/60 flex flex-col hover:-translate-y-1 transition-transform duration-150">
+                        <img
+                          src={firstImg}
+                          alt={veh.name}
+                          className="w-full h-44 object-cover"
+                        />
+                        <div className="p-4 flex flex-col gap-2 flex-1 justify-between">
+                          <header>
+                            <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold text-[#1C1917] line-clamp-1">
+                              {veh.name}
+                            </h3>
+                          </header>
+                          <div className="flex items-end justify-between gap-2">
+                            <div className="flex flex-col gap-1">
+                              <span className="inline-flex items-center gap-1 text-[12px] leading-[16px] text-[#57534E]">
+                                <Car className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
+                                <span>
+                                  {veh.capacity} {isId ? "kursi" : "seats"} •{" "}
+                                  {veh.driverIncluded
+                                    ? isId
+                                      ? "12 jam/hari"
+                                      : "12 hrs/day"
+                                    : isId
+                                      ? "24 jam/hari"
+                                      : "24 hrs/day"}
+                                </span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[12px] leading-[16px] text-[#57534E] line-clamp-1">
+                                <MapPin className="w-3.5 h-3.5 text-[#C2410C]" aria-hidden="true" />
+                                <span>{(veh.locations || []).join(", ") || "Bali"}</span>
+                              </span>
+                            </div>
+                            <div className="flex flex-col items-end">
+                              <span className="text-[12px] leading-[16px] text-[#57534E]">
+                                from
+                              </span>
+                              <span
+                                className={`font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold tabular-nums whitespace-nowrap ${
+                                  priceColors[idx % priceColors.length]
+                                }`}
+                              >
+                                Rp {finalPrice.toLocaleString("id-ID")}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    </Link>
+                  );
+                })}
+            </div>
+          </div>
+        </section>
+
         {/* Exclusive Deals Newsletter Banner */}
         <section id="deals" className="pb-12">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -872,10 +1001,12 @@ export default function PageClient({
                   </span>
                   <div className="flex flex-col gap-1">
                     <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-white">
-                      Unlock Exclusive Deals
+                      {isId ? "Dapatkan Promo Eksklusif" : "Unlock Exclusive Deals"}
                     </h2>
                     <p className="text-[14px] leading-[20px] text-white/90">
-                      Sign up now and get up to 20% off on your first booking!
+                      {isId
+                        ? "Daftar sekarang dan dapatkan diskon hingga 20% untuk pemesanan pertama!"
+                        : "Sign up now and get up to 20% off on your first booking!"}
                     </p>
                   </div>
                 </div>
@@ -892,15 +1023,15 @@ export default function PageClient({
                       setNewsletterEmail(e.target.value);
                       if (subscribed) setSubscribed(false);
                     }}
-                    placeholder="Enter your email"
-                    aria-label="Enter your email"
+                    placeholder={isId ? "Masukkan email Anda" : "Enter your email"}
+                    aria-label={isId ? "Masukkan email Anda" : "Enter your email"}
                     className="flex-1 px-4 py-2 min-h-[44px] rounded bg-white/15 border border-white/35 text-white text-[14px] leading-[20px] placeholder:text-white/75 focus:outline-none focus:border-white focus:ring-1 focus:ring-white"
                   />
                   <button
                     type="submit"
                     className="inline-flex items-center justify-center px-6 py-2 min-h-[44px] rounded bg-[#F59E0B] text-[#1C1917] text-[14px] leading-[20px] font-semibold hover:bg-[#FBBF24] transition-colors duration-150 cursor-pointer shrink-0 shadow-sm"
                   >
-                    Subscribe
+                    {isId ? "Berlangganan" : "Subscribe"}
                   </button>
                 </form>
 
