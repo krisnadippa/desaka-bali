@@ -60,6 +60,9 @@ export default function ReportsClient({
   const [selectedVehicle, setSelectedVehicle] = useState("all");
   const [selectedPlate, setSelectedPlate] = useState("all");
 
+  const isBackupUnitItem = (item: any) =>
+    (item?.description || "").toLowerCase().includes("unit cadangan");
+
   const getItemPlate = (inv: any, item: any): string => {
     const fromDesc = extractPlateFromDescription(item?.description);
     if (fromDesc) return fromDesc.toUpperCase();
@@ -83,11 +86,15 @@ export default function ReportsClient({
     for (const inv of initialInvoices) {
       for (const item of inv.items ?? []) {
         if (item.type !== "Kendaraan") continue;
-        if (
-          selectedVehicle !== "all" &&
-          (item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()
-        ) {
-          continue;
+        if (selectedVehicle === "__backup__") {
+          if (!isBackupUnitItem(item)) continue;
+        } else if (selectedVehicle !== "all") {
+          if (
+            isBackupUnitItem(item) ||
+            (item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()
+          ) {
+            continue;
+          }
         }
         const p = getItemPlate(inv, item);
         if (p) set.add(p);
@@ -149,8 +156,13 @@ export default function ReportsClient({
         const matchedItems = items.filter((item) => {
           if (reportType === "vehicle") {
             if (item.type !== "Kendaraan") return false;
-            if (selectedVehicle !== "all") {
-              if ((item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()) {
+            if (selectedVehicle === "__backup__") {
+              if (!isBackupUnitItem(item)) return false;
+            } else if (selectedVehicle !== "all") {
+              if (
+                isBackupUnitItem(item) ||
+                (item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()
+              ) {
                 return false;
               }
             }
@@ -231,8 +243,13 @@ export default function ReportsClient({
         const matched = items.filter((item) => {
           if (reportType === "vehicle") {
             if (item.type !== "Kendaraan") return false;
-            if (selectedVehicle !== "all") {
-              if ((item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()) {
+            if (selectedVehicle === "__backup__") {
+              if (!isBackupUnitItem(item)) return false;
+            } else if (selectedVehicle !== "all") {
+              if (
+                isBackupUnitItem(item) ||
+                (item.name || "").trim().toLowerCase() !== selectedVehicle.toLowerCase()
+              ) {
                 return false;
               }
             }
@@ -276,7 +293,9 @@ export default function ReportsClient({
     reportType === "vehicle"
       ? selectedVehicle === "all"
         ? "Report Kendaraan"
-        : `Report Kendaraan — ${selectedVehicle}`
+        : selectedVehicle === "__backup__"
+          ? "Report Kendaraan Lain / Cadangan"
+          : `Report Kendaraan — ${selectedVehicle}`
       : reportType === "travel"
         ? "Report Travel"
         : "Report Semua";
@@ -413,6 +432,7 @@ export default function ReportsClient({
                   className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
                 >
                   <option value="all">Semua Kendaraan</option>
+                  <option value="__backup__">Kendaraan Lain / Cadangan</option>
                   {vehicleOptions.map((name) => (
                     <option key={name} value={name}>
                       {name}

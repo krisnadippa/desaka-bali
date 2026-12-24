@@ -192,8 +192,49 @@ export async function PATCH(request: NextRequest) {
 
     const body = await request.json();
     const action = String(body?.action || "");
+    const backupPlate = String(body?.backupPlate || "").trim().toUpperCase();
 
     if (action === "approve") {
+      if (existing.status !== "Approved") {
+        const [bookedMap, matchedVehicle] = await Promise.all([
+          getBookedRangesByVehicle(),
+          existing.vehicleId
+            ? prisma.vehicle.findUnique({ where: { id: existing.vehicleId } })
+            : prisma.vehicle.findFirst({ where: { name: existing.vehicleName } }),
+        ]);
+        const totalUnits = Math.max(1, Number((matchedVehicle as any)?.totalUnits || 1));
+        const existingRanges = getRangesForVehicle(
+          bookedMap,
+          existing.vehicleId,
+          existing.vehicleName
+        );
+        const startD = existing.startDate;
+        const endD = existing.endDate || existing.startDate;
+        const pTime = existing.pickupTime || "09:00";
+        const rTime = existing.returnTime || "09:00";
+
+        if (
+          !backupPlate &&
+          !isRangeAvailableWithTime(
+            existingRanges,
+            totalUnits,
+            startD,
+            pTime,
+            endD,
+            rTime
+          )
+        ) {
+          return NextResponse.json(
+            {
+              error: `Unit ${existing.vehicleName} sudah penuh (${totalUnits}/${totalUnits} unit terpakai) pada jadwal ${startD} (${pTime}) s/d ${endD} (${rTime}). Masukkan Nomor Plat (DK) Unit Cadangan untuk tetap menyetujui booking ini.`,
+              code: "UNIT_FULL",
+              totalUnits,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       let invoiceId = existing.invoiceId || null;
       let invoiceNumber = existing.invoiceNumber || null;
 
@@ -217,7 +258,7 @@ export async function PATCH(request: NextRequest) {
             dpAmount: 0,
             remainingAmount: 0,
             paidFull: false,
-            notes: `Tanggal Sewa: ${existing.startDate} (${existing.pickupTime}) • Tanggal Kembali: ${existing.endDate} (${existing.returnTime}) • Alamat Pengiriman: ${existing.deliveryLocation}${existing.notes ? ` • Catatan: ${existing.notes}` : ""}`,
+            notes: `Tanggal Sewa: ${existing.startDate} (${existing.pickupTime}) • Tanggal Kembali: ${existing.endDate} (${existing.returnTime}) • Alamat Pengiriman: ${existing.deliveryLocation}${backupPlate ? ` • Unit Cadangan: ${backupPlate}` : ""}${existing.notes ? ` • Catatan: ${existing.notes}` : ""}`,
             subtotal: existing.totalPrice,
             discount: 0,
             tax: 0,
@@ -229,7 +270,7 @@ export async function PATCH(request: NextRequest) {
                 {
                   type: "Kendaraan",
                   name: existing.vehicleName,
-                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]`,
+                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]${backupPlate ? ` [Plat: ${backupPlate}] [Unit Cadangan]` : ""}`,
                   quantity: existing.durationDays,
                   price: existing.dailyRate,
                   subtotal: existing.totalPrice,
@@ -241,10 +282,15 @@ export async function PATCH(request: NextRequest) {
         invoiceId = createdInv?.id || null;
       }
 
+      const nextNotes = backupPlate
+        ? [existing.notes, `Unit Cadangan: ${backupPlate}`].filter(Boolean).join(" • ")
+        : existing.notes;
+
       const updated = await updateBooking(id, {
         status: "Approved",
         invoiceId,
         invoiceNumber,
+        notes: nextNotes,
       });
 
       revalidatePath("/admin/bookings");

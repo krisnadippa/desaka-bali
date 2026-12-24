@@ -170,3 +170,75 @@ export function computeServiceDays(
   }
   return Math.max(1, diffDays);
 }
+
+function parseTimeToMinutes(time: string, fallback = "09:00"): number {
+  const norm = (time || fallback).trim().replace(".", ":").slice(0, 5);
+  const [hStr, mStr] = norm.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+export function computeBookingOvertimeFee(params: {
+  startDate: string;
+  endDate: string;
+  pickupTime: string;
+  returnTime: string;
+  dailyRate: number;
+  serviceMode: VehicleServiceMode;
+}): {
+  extraHours: number;
+  overtimeFee: number;
+  breakdownText: string;
+  expectedReturnTime: string;
+} {
+  const { startDate, endDate, pickupTime, returnTime, dailyRate, serviceMode } = params;
+  const safeRate = Math.max(0, Number(dailyRate || 0));
+  const pNorm = (pickupTime || "09:00").trim().replace(".", ":").slice(0, 5);
+  const rNorm = (returnTime || pNorm).trim().replace(".", ":").slice(0, 5);
+
+  if (!startDate) {
+    return { extraHours: 0, overtimeFee: 0, breakdownText: "", expectedReturnTime: pNorm };
+  }
+
+  const pMins = parseTimeToMinutes(pNorm, "09:00");
+  const rMins = parseTimeToMinutes(rNorm, pNorm);
+  let extraHours = 0;
+  let expectedReturnTime = pNorm;
+
+  if (serviceMode === "with_driver") {
+    const { time: plus12, crossesMidnight } = add12HoursToTime(pNorm);
+    expectedReturnTime = plus12;
+    const expMins = parseTimeToMinutes(plus12, "21:00");
+    if (!crossesMidnight) {
+      if (rMins > expMins) {
+        extraHours = Math.ceil((rMins - expMins) / 60);
+      }
+    } else if (endDate && endDate > startDate && rMins > expMins && rMins < pMins) {
+      extraHours = Math.ceil((rMins - expMins) / 60);
+    }
+  } else {
+    expectedReturnTime = pNorm;
+    if (endDate && endDate > startDate && rMins > pMins) {
+      extraHours = Math.ceil((rMins - pMins) / 60);
+    }
+  }
+
+  if (extraHours <= 0) {
+    return { extraHours: 0, overtimeFee: 0, breakdownText: "", expectedReturnTime };
+  }
+
+  const overtimeFee =
+    extraHours > 6 ? safeRate : Math.round(extraHours * 0.1 * safeRate);
+  const breakdownText =
+    extraHours > 6
+      ? `Kelebihan ${extraHours} jam (> 6 jam = +1 hari sewa)`
+      : `Kelebihan ${extraHours} jam (${extraHours} × 10% tarif harian)`;
+
+  return {
+    extraHours,
+    overtimeFee,
+    breakdownText,
+    expectedReturnTime,
+  };
+}

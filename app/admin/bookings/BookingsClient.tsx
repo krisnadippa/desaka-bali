@@ -17,6 +17,8 @@ import { formatRupiah } from "@/lib/admin-data";
 import { formatWhatsAppNumber } from "@/lib/rental-agreement";
 import type { BookingRecord, BookingStatus } from "@/lib/booking-storage";
 import { useToast } from "@/components/admin/Toast";
+import Modal from "@/components/admin/Modal";
+import Button from "@/components/admin/Button";
 
 const STATUS_TABS: { value: "All" | BookingStatus; label: string }[] = [
   { value: "All", label: "Semua" },
@@ -36,6 +38,11 @@ export default function BookingsClient({
   const [statusFilter, setStatusFilter] = useState<"All" | BookingStatus>("All");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [backupModal, setBackupModal] = useState<{
+    booking: BookingRecord;
+    errorMessage: string;
+  } | null>(null);
+  const [backupPlate, setBackupPlate] = useState("");
 
   const refreshBookings = useCallback(async () => {
     try {
@@ -49,22 +56,42 @@ export default function BookingsClient({
     }
   }, []);
 
-  const handleAction = async (id: string, action: "approve" | "reject") => {
+  const handleAction = async (
+    id: string,
+    action: "approve" | "reject",
+    customBackupPlate?: string
+  ) => {
     setBusyId(id);
     try {
       const res = await fetch(`/api/bookings?id=${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+          action,
+          ...(customBackupPlate ? { backupPlate: customBackupPlate } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
+        if (action === "approve" && json?.code === "UNIT_FULL") {
+          const target = bookings.find((bk) => bk.id === id);
+          if (target) {
+            setBackupPlate("");
+            setBackupModal({
+              booking: target,
+              errorMessage: json.error || "Unit utama sudah penuh pada jadwal ini.",
+            });
+            return;
+          }
+        }
         showToast(json?.error || "Gagal memproses booking", "error");
         return;
       }
+      setBackupModal(null);
+      setBackupPlate("");
       showToast(
         action === "approve"
-          ? `Booking di-ACC! Invoice ${json.booking?.invoiceNumber || ""} & antrean Agreement otomatis dibuat.`
+          ? `Booking di-ACC${customBackupPlate ? ` (Unit Cadangan: ${customBackupPlate})` : ""}! Invoice ${json.booking?.invoiceNumber || ""} & antrean Agreement otomatis dibuat.`
           : "Booking ditolak.",
         "success"
       );
@@ -398,6 +425,69 @@ export default function BookingsClient({
           </table>
         </div>
       </div>
+
+      {/* Modal Input DK Unit Cadangan */}
+      <Modal
+        isOpen={Boolean(backupModal)}
+        onClose={() => {
+          setBackupModal(null);
+          setBackupPlate("");
+        }}
+        title="Unit Penuh — Gunakan Unit Cadangan"
+        size="md"
+      >
+        {backupModal && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-[12.5px] text-amber-900 leading-relaxed">
+              {backupModal.errorMessage}
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[12.5px] space-y-1">
+              <p className="font-semibold text-slate-800">
+                {backupModal.booking.bookingCode} • {backupModal.booking.customerName}
+              </p>
+              <p className="text-slate-600">
+                {backupModal.booking.vehicleName} ({backupModal.booking.startDate} s/d{" "}
+                {backupModal.booking.endDate})
+              </p>
+            </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                Nomor Plat (DK) Unit Cadangan *
+              </label>
+              <input
+                type="text"
+                value={backupPlate}
+                onChange={(e) => setBackupPlate(e.target.value.toUpperCase())}
+                placeholder="Contoh: DK 9999 CD"
+                className="w-full px-3.5 py-2.5 text-[13.5px] font-mono uppercase border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+              />
+              <p className="text-[11.5px] text-slate-500 mt-1.5">
+                Booking akan tetap diproses ke Invoice &amp; Agreement dengan plat cadangan ini, dan di Laporan Keuangan masuk kategori <strong>Kendaraan Lain / Cadangan</strong> (tidak masuk ke unit armada utama).
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setBackupModal(null);
+                  setBackupPlate("");
+                }}
+              >
+                Batal
+              </Button>
+              <Button
+                disabled={!backupPlate.trim() || busyId === backupModal.booking.id}
+                loading={busyId === backupModal.booking.id}
+                onClick={() =>
+                  handleAction(backupModal.booking.id, "approve", backupPlate.trim())
+                }
+              >
+                ACC dengan Unit Cadangan
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

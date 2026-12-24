@@ -61,6 +61,7 @@ export async function getBookedRangesByVehicle(): Promise<{
 
   for (const b of bookings) {
     if (!b.startDate || !b.endDate) continue;
+    if ((b.notes || "").toLowerCase().includes("unit cadangan")) continue;
     if (b.invoiceId && processedInvoiceIds.has(b.invoiceId)) continue;
     if (b.invoiceNumber && processedInvoiceNumbers.has(b.invoiceNumber)) continue;
 
@@ -86,6 +87,7 @@ export async function getBookedRangesByVehicle(): Promise<{
       (it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan"
     );
     if (!vehicleItem) continue;
+    if ((vehicleItem.description || "").toLowerCase().includes("unit cadangan")) continue;
 
     const rawDate =
       inv.invoiceDate instanceof Date

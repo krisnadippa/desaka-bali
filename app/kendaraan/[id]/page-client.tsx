@@ -27,6 +27,7 @@ import {
 } from "@/lib/rental-availability";
 import {
   add12HoursToTime,
+  computeBookingOvertimeFee,
   computeServiceDays,
   getVehicleModePrices,
   type VehicleServiceMode,
@@ -146,7 +147,20 @@ export default function KendaraanDetailClient({
     () => computeServiceDays(startDate, endDate, serviceMode, pickupTime, returnTime),
     [startDate, endDate, serviceMode, pickupTime, returnTime]
   );
-  const estimatedTotal = dailyPrice * rentalDays;
+  const baseTotal = dailyPrice * rentalDays;
+  const overtime = useMemo(
+    () =>
+      computeBookingOvertimeFee({
+        startDate,
+        endDate: endDate && endDate >= startDate ? endDate : startDate,
+        pickupTime,
+        returnTime,
+        dailyRate: dailyPrice,
+        serviceMode,
+      }),
+    [startDate, endDate, pickupTime, returnTime, dailyPrice, serviceMode]
+  );
+  const estimatedTotal = baseTotal + overtime.overtimeFee;
 
   const startConstraints = useMemo(
     () =>
@@ -243,7 +257,15 @@ export default function KendaraanDetailClient({
           dailyRate: dailyPrice,
           totalPrice: estimatedTotal,
           serviceMode,
-          notes: notes.trim() || null,
+          notes:
+            [
+              notes.trim(),
+              overtime.overtimeFee > 0
+                ? `${overtime.breakdownText} (+${formatRupiah(overtime.overtimeFee)})`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" • ") || null,
         }),
       });
 
@@ -279,6 +301,9 @@ export default function KendaraanDetailClient({
         mapsUrl.trim() ? `${mapsUrl.trim()}` : null,
         ``,
         `*Estimasi Total:* ${formatRupiah(estimatedTotal)}`,
+        overtime.overtimeFee > 0
+          ? `• Tambahan Waktu: ${overtime.breakdownText} (+${formatRupiah(overtime.overtimeFee)})`
+          : null,
         notes.trim() ? `*Catatan:* ${notes.trim()}` : null,
         ``,
         `Mohon konfirmasi ketersediaan unitnya. Terima kasih!`,
@@ -706,6 +731,25 @@ export default function KendaraanDetailClient({
                         : `${rentalDays} hari`}
                     </span>
                   </div>
+                  {overtime.overtimeFee > 0 && (
+                    <>
+                      <div className="flex items-center justify-between text-[12.5px] text-[#57534E]">
+                        <span>Biaya Sewa Dasar</span>
+                        <span className="font-medium text-[#1C1917] tabular-nums">
+                          {formatRupiah(baseTotal)}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-2 space-y-0.5">
+                        <div className="flex items-center justify-between text-[12.5px] font-semibold text-rose-700">
+                          <span>Tambahan Waktu ({overtime.extraHours} jam)</span>
+                          <span className="tabular-nums">+{formatRupiah(overtime.overtimeFee)}</span>
+                        </div>
+                        <p className="text-[11px] text-rose-600 leading-snug">
+                          Jam kembali ({returnTime}) melebihi jam {overtime.expectedReturnTime} ({overtime.breakdownText}).
+                        </p>
+                      </div>
+                    </>
+                  )}
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#E7E5E4]/60">
                     <span className="text-[13px] text-[#57534E]">Estimasi Total</span>
                     <span className="font-[family-name:var(--font-plus-jakarta)] text-[17px] font-bold text-[#C2410C] tabular-nums">
