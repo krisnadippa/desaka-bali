@@ -50,6 +50,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return session;
     },
   },
+  session: {
+    strategy: "jwt",
+    maxAge: 90 * 24 * 60 * 60, // 90 hari
+    updateAge: 60 * 60, // perpanjang otomatis tiap 1 jam saat aplikasi dibuka
+  },
+  jwt: {
+    maxAge: 90 * 24 * 60 * 60,
+  },
   pages: {
     signIn: "/login",
   },

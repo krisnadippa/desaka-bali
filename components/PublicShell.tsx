@@ -60,12 +60,6 @@ export function PublicNavbar({
             {isId ? "Sewa Kendaraan" : "Car Rental"}
           </Link>
           <Link
-            href="/#deals"
-            className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
-          >
-            {isId ? "Promo" : "Deals"}
-          </Link>
-          <Link
             href="/about"
             className={`text-[14px] leading-[20px] transition-colors duration-150 ${
               active === "about"
@@ -106,9 +100,6 @@ export function PublicNavbar({
           </Link>
           <Link href="/kendaraan" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
             {isId ? "Sewa Kendaraan" : "Car Rental"}
-          </Link>
-          <Link href="/#deals" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-            {isId ? "Promo" : "Deals"}
           </Link>
           <Link href="/about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
             {isId ? "Tentang Kami" : "About Us"}

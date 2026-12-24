@@ -33,6 +33,11 @@ export default function AdminLayoutClient({
     }
   }, [allowed, fallbackPath, router]);
 
+  useEffect(() => {
+    // Perpanjang rolling session cookie setiap kali aplikasi dimuat
+    fetch("/api/auth/session", { credentials: "same-origin" }).catch(() => {});
+  }, []);
+
   return (
     <ToastProvider>
       <div className="min-h-screen bg-white flex print:bg-white print:block print:min-h-0">

@@ -152,13 +152,7 @@ export default function DestinasiClient({
               Car Rental
             </Link>
             <Link
-              href="/#deals"
-              className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
-            >
-              Deals
-            </Link>
-            <Link
-              href="/#about"
+              href="/about"
               className="text-[14px] leading-[20px] font-normal text-[#57534E] hover:text-[#C2410C] transition-colors duration-150"
             >
               About Us
@@ -194,10 +188,7 @@ export default function DestinasiClient({
             <Link href="/kendaraan" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
               Car Rental
             </Link>
-            <Link href="/#deals" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
-              Deals
-            </Link>
-            <Link href="/#about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
+            <Link href="/about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
               About Us
             </Link>
             <Link
