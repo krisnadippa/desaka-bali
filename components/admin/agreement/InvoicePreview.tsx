@@ -77,7 +77,7 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
             <img
               src="/images/logodesaka.png"
               alt="Desaka"
-              className="w-14 h-14 object-contain shrink-0"
+              className="w-20 h-20 object-contain shrink-0"
             />
             <div>
               <h1 className="text-[24px] font-black tracking-tight text-[#EA580C]">

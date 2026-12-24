@@ -91,7 +91,7 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
           <img
             src="/images/logodesaka.png"
             alt="Desaka"
-            className="w-16 h-16 object-contain flex-shrink-0"
+            className="w-20 h-20 object-contain flex-shrink-0"
           />
           <div>
             <h1 className="text-[24px] font-black text-[#EA580C] leading-tight tracking-tight">

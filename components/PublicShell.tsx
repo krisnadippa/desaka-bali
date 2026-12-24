@@ -17,13 +17,13 @@ export function PublicNavbar({
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E7E5E4]/40">
       <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-6">
-        <Link href="/" className="inline-flex items-center gap-2.5 shrink-0">
+        <Link href="/" className="inline-flex items-center gap-3 shrink-0">
           <img
             src="/images/logodesaka.png"
             alt="Desaka"
-            className="w-12 h-12 rounded-lg object-contain shrink-0"
+            className="w-14 h-14 rounded-lg object-contain shrink-0 block"
           />
-          <span className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-[#1C1917]">
+          <span className="font-[family-name:var(--font-plus-jakarta)] text-[24px] leading-none tracking-[-0.3px] font-bold text-[#EA580C] flex items-center">
             Desaka
           </span>
         </Link>

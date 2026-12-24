@@ -20,9 +20,18 @@ export default function AboutClient({
       <PublicNavbar active="about" />
 
       <main className="flex-1">
-        {/* Hero Header (Matched with Kendaraan & Destinasi) */}
-        <section className="relative bg-white border-b border-[#E7E5E4]/60 overflow-hidden">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        {/* Hero Header (Matched with Kendaraan & Destinasi, using heroabout.jpeg) */}
+        <section className="relative bg-[#FAF9F6] overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <img
+              src="/images/heroabout1.jpeg"
+              alt="About Desaka Bali"
+              className="w-full h-full object-cover object-center md:object-right"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#FAF9F6]/95 from-25% via-[#FAF9F6]/75 via-55% to-transparent to-85%" />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAF9F6] to-transparent" />
+          </div>
+          <div className="relative z-10 max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
             <div className="max-w-3xl space-y-3">
               <span className="inline-block text-[12px] leading-[16px] font-semibold uppercase tracking-[0.12em] text-[#B45309]">
                 {isId ? "TENTANG DESAKA BALI" : "ABOUT DESAKA BALI"}

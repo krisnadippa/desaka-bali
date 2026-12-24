@@ -112,13 +112,13 @@ export default function KendaraanClient({
       {/* Top Navigation Bar (Matched with Home) */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E7E5E4]/40">
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-6">
-          <Link href="/" className="inline-flex items-center gap-2.5 shrink-0">
+          <Link href="/" className="inline-flex items-center gap-3 shrink-0">
             <img
               src="/images/logodesaka.png"
               alt="Desaka"
-              className="w-12 h-12 rounded-lg object-contain shrink-0"
+              className="w-14 h-14 rounded-lg object-contain shrink-0 block"
             />
-            <span className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-[#1C1917]">
+            <span className="font-[family-name:var(--font-plus-jakarta)] text-[24px] leading-none tracking-[-0.3px] font-bold text-[#EA580C] flex items-center">
               Desaka
             </span>
           </Link>
@@ -196,8 +196,17 @@ export default function KendaraanClient({
 
       <main className="flex-1">
         {/* Hero Header */}
-        <section className="relative bg-white border-b border-[#E7E5E4]/60 overflow-hidden">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <section className="relative bg-[#FAF9F6] overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <img
+              src="/images/heromobil.jpeg"
+              alt="Desaka Car Rental Fleet"
+              className="w-full h-full object-cover object-center md:object-right"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#FAF9F6]/95 from-25% via-[#FAF9F6]/75 via-55% to-transparent to-85%" />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAF9F6] to-transparent" />
+          </div>
+          <div className="relative z-10 max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
             <div className="max-w-2xl space-y-3">
               <span className="inline-block text-[12px] leading-[16px] font-semibold uppercase tracking-[0.12em] text-[#B45309]">
                 {isId ? "ARMADA TERPERCAYA & SEWA KENDARAAN" : "TRUSTED FLEET & CAR RENTAL"}

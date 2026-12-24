@@ -231,10 +231,9 @@ const POPULAR_DESTINATIONS = [
   },
 ];
 
-const HERO_BG = "/images/gambarsatu1.jpeg";
+const HERO_BG = "/images/hero3.jpeg";
 
-const HOW_TO_BOOK_BG =
-  "https://lh3.googleusercontent.com/aida/ALJJyrDsVnx6pH_bIminsJbnev4vidbivRbnFLXlP3js06Swsmnxrpi6jdOcjHxWUHmy0gSTxhOtG2CezyqKK16VX4q26Gu8IK0Pf0P-TAKaY2OwbGFzjyzYHQkAkykRhPT1-hdVcPe31fDgcH0p9cw4bd5FmYfBl64I-ZnL3cRRf_OpfPohQyrLUrdFjVXsTlOoqZgKQS8vuYw7gQWZLj4rFmAUjZ7Z5u_xw3WUNAMHZIKad1hQVuUWYJwOpNlXIlb9qQ";
+const HOW_TO_BOOK_BG = "/images/hero2.jpeg";
 
 const HOW_TO_BOOK_STEPS = [
   {
@@ -253,8 +252,8 @@ const HOW_TO_BOOK_STEPS = [
     icon: ShieldCheck,
   },
   {
-    title: "Instant E-Tickets",
-    description: "Get vouchers straight to your inbox.",
+    title: "Confirm to WhatsApp Admin",
+    description: "Fast confirmation & schedule check directly via WhatsApp.",
     icon: Ticket,
   },
 ];
@@ -391,13 +390,13 @@ export default function PageClient({
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E7E5E4]/40">
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-6">
           {/* Brand Mark */}
-          <Link href="#home" className="inline-flex items-center gap-2.5 shrink-0">
+          <Link href="#home" className="inline-flex items-center gap-3 shrink-0">
             <img
               src="/images/logodesaka.png"
               alt="Desaka"
-              className="w-12 h-12 rounded-lg object-contain shrink-0"
+              className="w-14 h-14 rounded-lg object-contain shrink-0 block"
             />
-            <span className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-[#1C1917]">
+            <span className="font-[family-name:var(--font-plus-jakarta)] text-[24px] leading-none tracking-[-0.3px] font-bold text-[#EA580C] flex items-center">
               Desaka
             </span>
           </Link>

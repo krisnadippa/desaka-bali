@@ -68,18 +68,15 @@ body {
 }
 
 /* Hide scrollbar for cleaner look */
+html,
+body {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 ::-webkit-scrollbar {
-  width: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f1f1; 
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1; 
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8; 
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 @utility scrollbar-none {

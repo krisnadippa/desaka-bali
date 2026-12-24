@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRupiah, type TourPackage } from "@/lib/admin-data";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 
 const CITIES = [
   "All",
@@ -61,6 +62,8 @@ export default function DestinasiClient({
   initialPackages: TourPackage[];
 }) {
   const searchParams = useSearchParams();
+  const { lang } = useLanguage();
+  const isId = lang === "id";
   const initialDest = searchParams.get("destination");
   const mappedCity = mapQueryCity(initialDest);
 
@@ -121,13 +124,13 @@ export default function DestinasiClient({
       {/* Top Navigation Bar (Matched with Home) */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E7E5E4]/40">
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-6">
-          <Link href="/" className="inline-flex items-center gap-2.5 shrink-0">
+          <Link href="/" className="inline-flex items-center gap-3 shrink-0">
             <img
               src="/images/logodesaka.png"
               alt="Desaka"
-              className="w-12 h-12 rounded-lg object-contain shrink-0"
+              className="w-14 h-14 rounded-lg object-contain shrink-0 block"
             />
-            <span className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-[#1C1917]">
+            <span className="font-[family-name:var(--font-plus-jakarta)] text-[24px] leading-none tracking-[-0.3px] font-bold text-[#EA580C] flex items-center">
               Desaka
             </span>
           </Link>
@@ -160,11 +163,12 @@ export default function DestinasiClient({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher className="hidden sm:inline-flex" />
             <Link
-              href="/#about"
+              href="/about"
               className="hidden sm:inline-flex items-center justify-center gap-2 px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] leading-[20px] font-semibold hover:opacity-95 transition-opacity duration-150"
             >
-              Contact
+              {isId ? "Kontak" : "Contact"}
             </Link>
             <button
               type="button"
@@ -192,11 +196,11 @@ export default function DestinasiClient({
               About Us
             </Link>
             <Link
-              href="/#about"
+              href="/about"
               onClick={() => setMobileMenuOpen(false)}
               className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
             >
-              Contact
+              {isId ? "Kontak" : "Contact"}
             </Link>
           </div>
         )}
@@ -204,17 +208,36 @@ export default function DestinasiClient({
 
       <main className="flex-1">
         {/* Hero Header */}
-        <section className="relative bg-white border-b border-[#E7E5E4]/60 overflow-hidden">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <section className="relative bg-[#FAF9F6] overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <img
+              src="/images/herodestinasi.jpeg"
+              alt="Desaka Tour Destinations"
+              className="w-full h-full object-cover object-center md:object-right"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#FAF9F6]/95 from-25% via-[#FAF9F6]/75 via-55% to-transparent to-85%" />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAF9F6] to-transparent" />
+          </div>
+          <div className="relative z-10 max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
             <div className="max-w-2xl space-y-3">
               <span className="inline-block text-[12px] leading-[16px] font-semibold uppercase tracking-[0.12em] text-[#B45309]">
-                CURATED TRAVEL PACKAGES
+                {isId ? "PAKET WISATA PILIHAN" : "CURATED TRAVEL PACKAGES"}
               </span>
               <h1 className="font-[family-name:var(--font-plus-jakarta)] text-[34px] sm:text-[44px] leading-[1.12] tracking-[-0.6px] font-extrabold text-[#1C1917]">
-                Explore Unforgettable <span className="text-[#EA580C]">Destinations</span>
+                {isId ? (
+                  <>
+                    Jelajahi Destinasi Tak <span className="text-[#EA580C]">Terlupakan</span>
+                  </>
+                ) : (
+                  <>
+                    Explore Unforgettable <span className="text-[#EA580C]">Destinations</span>
+                  </>
+                )}
               </h1>
               <p className="text-[16px] leading-[24px] text-[#57534E] max-w-xl">
-                Handcrafted tour packages with transparent pricing, curated itineraries, and dedicated local guides.
+                {isId
+                  ? "Paket tour terkurasi dengan harga transparan, rute terbaik, dan pemandu lokal berpengalaman."
+                  : "Handcrafted tour packages with transparent pricing, curated itineraries, and dedicated local guides."}
               </p>
             </div>
 

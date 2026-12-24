@@ -24,8 +24,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   logo: {
-    width: 56,
-    height: 56,
+    width: 72,
+    height: 72,
     objectFit: 'contain',
   },
   companyName: {

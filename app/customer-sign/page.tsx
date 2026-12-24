@@ -142,7 +142,7 @@ function CustomerSignContent() {
             <img
               src="/images/logodesaka.png"
               alt="Desaka"
-              className="w-11 h-11 rounded-lg object-contain shrink-0"
+              className="w-16 h-16 rounded-lg object-contain shrink-0"
             />
             <div>
               <h1 className="text-xl font-bold text-slate-900">
