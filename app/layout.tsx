@@ -63,7 +63,7 @@ export const metadata: Metadata = {
       { url: "/favicon.ico?v=2" },
     ],
     shortcut: "/images/logodesaka.png?v=2",
-    apple: "/apple-touch-icon.png?v=2",
+    apple: "/apple-touch-icon.png?v=3",
   },
   manifest: "/site.webmanifest",
 };
