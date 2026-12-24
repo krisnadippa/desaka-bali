@@ -481,16 +481,13 @@ export default function PageClient({
             >
               {isId ? "Tentang Kami" : "About Us"}
             </Link>
-            <div className="pt-1 flex items-center justify-between gap-2">
-              <LanguageSwitcher />
-              <Link
-                href="/about"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
-              >
-                {isId ? "Kontak" : "Contact"}
-              </Link>
-            </div>
+            <Link
+              href="/about"
+              onClick={() => setMobileMenuOpen(false)}
+              className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
+            >
+              {isId ? "Kontak" : "Contact"}
+            </Link>
           </div>
         )}
       </header>
@@ -713,8 +710,8 @@ export default function PageClient({
 
         {/* Trust & Value Propositions Strip */}
         <section className="bg-white border-b border-[#E7E5E4]/40 py-6">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="flex items-center justify-center gap-4">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
+            <div className="flex items-center justify-start md:justify-center gap-4 w-full max-w-[300px] mx-auto md:max-w-none">
               <span className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#1C1917] text-white shrink-0">
                 <ShieldCheck className="w-5 h-5" aria-hidden="true" />
               </span>
@@ -728,7 +725,7 @@ export default function PageClient({
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex items-center justify-start md:justify-center gap-4 w-full max-w-[300px] mx-auto md:max-w-none">
               <span className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#EA580C] text-white shrink-0">
                 <Headphones className="w-5 h-5" aria-hidden="true" />
               </span>
@@ -742,7 +739,7 @@ export default function PageClient({
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex items-center justify-start md:justify-center gap-4 w-full max-w-[300px] mx-auto md:max-w-none">
               <span className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F59E0B] text-[#1C1917] shrink-0">
                 <Award className="w-5 h-5" aria-hidden="true" />
               </span>

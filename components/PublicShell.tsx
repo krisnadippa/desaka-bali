@@ -104,16 +104,13 @@ export function PublicNavbar({
           <Link href="/about" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-[14px] text-[#57534E]">
             {isId ? "Tentang Kami" : "About Us"}
           </Link>
-          <div className="pt-1 flex items-center justify-between gap-2">
-            <LanguageSwitcher />
-            <Link
-              href="/about"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
-            >
-              {isId ? "Kontak" : "Contact"}
-            </Link>
-          </div>
+          <Link
+            href="/about"
+            onClick={() => setMobileMenuOpen(false)}
+            className="mt-1 inline-flex items-center justify-center px-6 py-2 min-h-[40px] rounded bg-[#C2410C] text-white text-[14px] font-semibold"
+          >
+            {isId ? "Kontak" : "Contact"}
+          </Link>
         </div>
       )}
     </header>

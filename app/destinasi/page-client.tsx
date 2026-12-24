@@ -240,9 +240,13 @@ export default function DestinasiClient({
                   : "Handcrafted tour packages with transparent pricing, curated itineraries, and dedicated local guides."}
               </p>
             </div>
+          </div>
+        </section>
 
-            {/* City Filter Pills + Search Box */}
-            <div className="mt-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* City Filter Pills + Search Box (Below Hero) */}
+        <section className="pt-6 pb-2 bg-[#FAF9F6]">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 {CITIES.map((city) => {
                   const active = selectedCity === city;
@@ -254,7 +258,7 @@ export default function DestinasiClient({
                       className={`px-4 py-2 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
                         active
                           ? "bg-[#1C1917] text-white"
-                          : "bg-[#FAF9F6] text-[#57534E] border border-[#E7E5E4] hover:border-[#C2410C] hover:text-[#C2410C]"
+                          : "bg-white text-[#57534E] border border-[#E7E5E4] hover:border-[#C2410C] hover:text-[#C2410C]"
                       }`}
                     >
                       {city}
@@ -271,7 +275,7 @@ export default function DestinasiClient({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search destination or package..."
-                    className="w-full pl-10 pr-4 py-2.5 rounded-full border border-[#E7E5E4] bg-[#FAF9F6] text-[13.5px] text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#C2410C] focus:bg-white transition-colors"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-full border border-[#E7E5E4] bg-white text-[13.5px] text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#C2410C] transition-colors"
                   />
                 </div>
               </div>
@@ -280,7 +284,7 @@ export default function DestinasiClient({
         </section>
 
         {/* Travel Packages Grid */}
-        <section className="py-12">
+        <section className="py-8">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between mb-6">
               <p className="text-[14px] text-[#57534E]">
