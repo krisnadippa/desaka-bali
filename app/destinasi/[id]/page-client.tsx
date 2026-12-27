@@ -119,7 +119,7 @@ export default function DestinasiDetailClient({
             <div className="lg:col-span-8 space-y-6">
               {/* Photo Gallery */}
               <div className="rounded-2xl overflow-hidden border border-[#E7E5E4] bg-white shadow-sm">
-                <div className="relative h-[300px] sm:h-[420px] bg-[#FEF9EC]">
+                <div className="relative aspect-[4/3] max-h-[520px] w-full bg-[#FEF9EC]">
                   <img
                     src={images[activeImageIdx] || images[0]}
                     alt={pkg.name}

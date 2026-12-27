@@ -319,20 +319,20 @@ export default function DestinasiClient({
                     <Link
                       key={pkg.id}
                       href={`/destinasi/${encodeURIComponent(pkg.id)}`}
-                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
+                      className="group relative bg-white rounded-2xl shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
                     >
-                      <div className="relative h-52 overflow-hidden bg-[#FEF9EC]">
+                      {hasDiscount && (
+                        <span className="absolute -top-3.5 -right-3.5 z-20 w-14 h-14 rounded-full bg-[#EA580C] text-white border-2 border-white shadow-lg flex flex-col items-center justify-center leading-none">
+                          <span className="text-[15px] font-extrabold">-{pkg.discount}%</span>
+                          <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">OFF</span>
+                        </span>
+                      )}
+                      <div className="relative aspect-[4/3] rounded-t-2xl overflow-hidden bg-[#FEF9EC]">
                         <img
                           src={images[0]}
                           alt={pkg.name}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
-                        {hasDiscount && (
-                          <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EA580C] text-white text-[11px] font-bold shadow-sm">
-                            <Sparkles className="w-3 h-3" />
-                            Save {pkg.discount}%
-                          </span>
-                        )}
                         <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 text-[#1C1917] text-[11.5px] font-semibold shadow-sm">
                           <MapPin className="w-3.5 h-3.5 text-[#C2410C]" />
                           {pkg.location}

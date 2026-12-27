@@ -21,6 +21,7 @@ import {
   Navigation,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Ticket,
   X,
@@ -33,6 +34,7 @@ import type {
   Vehicle,
   Wifi as WifiType,
 } from "@/lib/admin-data";
+import { getVehicleDisplaySummary } from "@/lib/vehicle-meta";
 
 type SearchTabId = "car" | "packages";
 
@@ -792,29 +794,24 @@ export default function PageClient({
                 ? packages
                     .filter((p) => p.status !== "Inactive")
                     .slice(0, 4)
-                    .map((pkg, idx) => {
-                      const priceColors = [
-                        "text-[#1C1917]",
-                        "text-[#15803D]",
-                        "text-[#C2410C]",
-                        "text-[#B45309]",
-                      ];
+                    .map((pkg) => {
                       const firstImg =
                         pkg.imageUrl
                           ?.split(",")
                           .map((u) => u.trim())
                           .filter(Boolean)[0] || "/images/destinasi.jpg";
+                      const discountPct = Number(pkg.discount || 0);
                       const finalPrice =
-                        pkg.discount && pkg.discount > 0
-                          ? Math.round(pkg.price * (1 - pkg.discount / 100))
+                        discountPct > 0
+                          ? Math.round(pkg.price * (1 - discountPct / 100))
                           : pkg.price;
                       return {
                         id: pkg.id,
                         title: pkg.name,
                         location: pkg.location,
                         duration: pkg.duration,
+                        discount: discountPct,
                         price: `Rp ${finalPrice.toLocaleString("id-ID")}`,
-                        priceClass: priceColors[idx % priceColors.length],
                         image: firstImg,
                         fallbackImage: "/images/destinasi.jpg",
                         alt: pkg.name,
@@ -826,8 +823,8 @@ export default function PageClient({
                     title: d.title,
                     location: d.title,
                     duration: d.duration,
+                    discount: 0,
                     price: d.price,
-                    priceClass: d.priceClass,
                     image: d.image,
                     fallbackImage: d.fallbackImage,
                     alt: d.alt,
@@ -835,15 +832,23 @@ export default function PageClient({
                   }))
               ).map((dest) => (
                 <Link key={dest.id} href={dest.href} className="block h-full">
-                  <article className="h-full bg-white rounded-2xl overflow-hidden shadow-md border border-[#E7E5E4]/60 flex flex-col hover:-translate-y-1 transition-transform duration-150">
-                    <img
-                      src={dest.image}
-                      onError={(e) => {
-                        e.currentTarget.src = dest.fallbackImage;
-                      }}
-                      alt={dest.alt}
-                      className="w-full h-44 object-cover"
-                    />
+                  <article className="relative h-full bg-white rounded-2xl shadow-md border border-[#E7E5E4]/60 flex flex-col hover:-translate-y-1 transition-transform duration-150">
+                    {dest.discount > 0 && (
+                      <span className="absolute -top-3.5 -right-3.5 z-20 w-14 h-14 rounded-full bg-[#EA580C] text-white border-2 border-white shadow-lg flex flex-col items-center justify-center leading-none">
+                        <span className="text-[15px] font-extrabold">-{dest.discount}%</span>
+                        <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">OFF</span>
+                      </span>
+                    )}
+                    <div className="relative aspect-[4/3] rounded-t-2xl overflow-hidden bg-white">
+                      <img
+                        src={dest.image}
+                        onError={(e) => {
+                          e.currentTarget.src = dest.fallbackImage;
+                        }}
+                        alt={dest.alt}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                     <div className="p-4 flex flex-col gap-2 flex-1 justify-between">
                       <header>
                         <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold text-[#1C1917] line-clamp-1">
@@ -866,7 +871,7 @@ export default function PageClient({
                             from
                           </span>
                           <span
-                            className={`font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold tabular-nums whitespace-nowrap ${dest.priceClass}`}
+                            className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold tabular-nums whitespace-nowrap text-[#C2410C]"
                           >
                             {dest.price}
                           </span>
@@ -905,35 +910,45 @@ export default function PageClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
               {vehicles
                 .filter((v) => v.status !== "Inactive")
+                .slice()
+                .sort((a, b) => {
+                  const rank = (t?: string) => {
+                    const l = String(t || "").toLowerCase();
+                    if (l.includes("mini bus")) return 1;
+                    if (l.includes("bus")) return 2;
+                    if (l.includes("motor") || l.includes("bike") || l.includes("scooter")) return 3;
+                    return 0;
+                  };
+                  return rank(a.type) - rank(b.type);
+                })
                 .slice(0, 4)
-                .map((veh, idx) => {
-                  const priceColors = [
-                    "text-[#1C1917]",
-                    "text-[#15803D]",
-                    "text-[#C2410C]",
-                    "text-[#B45309]",
-                  ];
+                .map((veh) => {
                   const firstImg =
                     veh.imageUrl
                       ?.split(",")
                       .map((u) => u.trim())
                       .filter(Boolean)[0] || "/images/gambarsatu1.jpeg";
-                  const finalPrice =
-                    veh.discount && veh.discount > 0
-                      ? Math.round(veh.pricePerDay * (1 - veh.discount / 100))
-                      : veh.pricePerDay;
+                  const { finalPrice, discountPct } = getVehicleDisplaySummary(veh);
                   return (
                     <Link
                       key={veh.id}
                       href={`/kendaraan/${encodeURIComponent(veh.id)}`}
                       className="block h-full"
                     >
-                      <article className="h-full bg-white rounded-2xl overflow-hidden shadow-md border border-[#E7E5E4]/60 flex flex-col hover:-translate-y-1 transition-transform duration-150">
-                        <img
-                          src={firstImg}
-                          alt={veh.name}
-                          className="w-full aspect-[4/3] object-cover"
-                        />
+                      <article className="relative h-full bg-white rounded-2xl shadow-md border border-[#E7E5E4]/60 flex flex-col hover:-translate-y-1 transition-transform duration-150">
+                        {discountPct > 0 && (
+                          <span className="absolute -top-3.5 -right-3.5 z-20 w-14 h-14 rounded-full bg-[#EA580C] text-white border-2 border-white shadow-lg flex flex-col items-center justify-center leading-none">
+                            <span className="text-[15px] font-extrabold">-{discountPct}%</span>
+                            <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">OFF</span>
+                          </span>
+                        )}
+                        <div className="relative aspect-[4/3] rounded-t-2xl overflow-hidden bg-white">
+                          <img
+                            src={firstImg}
+                            alt={veh.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                         <div className="p-4 flex flex-col gap-2 flex-1 justify-between">
                           <header>
                             <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold text-[#1C1917] line-clamp-1">
@@ -965,9 +980,7 @@ export default function PageClient({
                                 from
                               </span>
                               <span
-                                className={`font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold tabular-nums whitespace-nowrap ${
-                                  priceColors[idx % priceColors.length]
-                                }`}
+                                className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold tabular-nums whitespace-nowrap text-[#C2410C]"
                               >
                                 Rp {finalPrice.toLocaleString("id-ID")}
                               </span>

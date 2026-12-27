@@ -7,7 +7,7 @@ import Button from "@/components/admin/Button";
 import Modal from "@/components/admin/Modal";
 import { Input, Select, Textarea, CurrencyInput } from "@/components/admin/FormFields";
 import { Vehicle, formatRupiah } from "@/lib/admin-data";
-import { parseVehicleMeta, serializeVehiclePriceSettings } from "@/lib/vehicle-meta";
+import { getVehicleDisplaySummary, parseVehicleMeta, serializeVehiclePriceSettings } from "@/lib/vehicle-meta";
 import Image from "next/image";
 import { saveVehicle, deleteVehicle } from "../actions";
 import { uploadImage } from "../upload-action";
@@ -193,6 +193,12 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
       monthlyPrice: Number(monthlyPrice || 0),
     });
 
+    const activeDiscounts = settingsList
+      .filter((s: any) => s?.isActive !== false && Number(s?.discount || 0) > 0)
+      .map((s: any) => Number(s.discount));
+    const calculatedDiscount =
+      activeDiscounts.length > 0 ? Math.max(...activeDiscounts) : Number(form.discount || 0);
+
     const veh = {
       ...(editing ? { id: editing.id } : {}),
       name: form.name || "",
@@ -203,7 +209,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
       capacity: form.capacity || 4,
       totalUnits: unitsCount,
       pricePerDay: calculatedMinPrice,
-      discount: form.discount || 0,
+      discount: calculatedDiscount,
       driverIncluded: form.driverIncluded || false,
       description: form.description || "",
       imageUrl: form.imageUrl || "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=600",
@@ -312,7 +318,9 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
 
       {/* Cards grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-        {filtered.map((veh) => (
+        {filtered.map((veh) => {
+          const { rawPrice, finalPrice, discountPct } = getVehicleDisplaySummary(veh);
+          return (
           <div key={veh.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
             <div className="relative aspect-[4/3] bg-slate-100">
               <Image
@@ -323,6 +331,11 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                 sizes="(max-width: 768px) 100vw, 33vw"
                 priority
               />
+              {discountPct > 0 && (
+                <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-orange-600 text-white text-[11px] font-bold shadow-sm">
+                  Diskon {discountPct}%
+                </div>
+              )}
               <div className="absolute top-3 right-3">
                 <StatusBadge status={veh.status} />
               </div>
@@ -376,8 +389,13 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
               
               <div className="flex items-center justify-between pt-1 border-t border-slate-100 mt-2">
                 <div className="flex flex-col">
+                  {discountPct > 0 && (
+                    <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                      {formatRupiah(rawPrice)}
+                    </span>
+                  )}
                   <p className="text-[15px] font-bold text-orange-600 flex items-center gap-1.5">
-                    Mulai {formatRupiah(getDisplayPrice(veh))}
+                    Mulai {formatRupiah(finalPrice)}
                   </p>
                   <p className="text-[10.5px] text-slate-400">
                     per hari
@@ -398,7 +416,8 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Kendaraan" : "Tambah Kendaraan"} size="lg">
@@ -513,7 +532,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                       <span className="text-[11px] text-slate-400 italic">Tarif khusus {loc}</span>
                     </div>
                     {/* Inputs Row */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                       <CurrencyInput
                         label="Harga Lepas Kunci (Rp)"
                         value={setting.priceSelfDrive}
@@ -529,7 +548,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                         }}
                       />
                       <CurrencyInput
-                        label="Harga Dengan Driver (Rp / 12 Jam)"
+                        label="Dengan Driver / 12 Jam (Rp)"
                         value={setting.priceWithDriver}
                         onChange={(val) => {
                           const updatedList = [...settingsList];

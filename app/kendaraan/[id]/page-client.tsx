@@ -29,6 +29,7 @@ import {
   add12HoursToTime,
   computeBookingOvertimeFee,
   computeServiceDays,
+  getVehicleDisplaySummary,
   getVehicleModePrices,
   type VehicleServiceMode,
 } from "@/lib/vehicle-meta";
@@ -113,7 +114,8 @@ export default function KendaraanDetailClient({
   const [confirmedCode, setConfirmedCode] = useState("");
 
   const totalUnits = Math.max(1, Number(vehicle.totalUnits || 1));
-  const hasDiscount = Number(vehicle.discount || 0) > 0;
+  const { discountPct } = useMemo(() => getVehicleDisplaySummary(vehicle), [vehicle]);
+  const hasDiscount = discountPct > 0;
   const { selfDrivePrice, withDriverPrice } = useMemo(
     () => getVehicleModePrices(vehicle),
     [vehicle]
@@ -343,16 +345,16 @@ export default function KendaraanDetailClient({
             <div className="lg:col-span-7 xl:col-span-8 space-y-6">
               {/* Photo Gallery */}
               <div className="rounded-2xl overflow-hidden border border-[#E7E5E4] bg-white shadow-sm">
-                <div className="relative h-[280px] sm:h-[400px] bg-[#FEF9EC]">
+                <div className="relative aspect-[4/3] max-h-[520px] w-full bg-white">
                   <img
                     src={images[activeImageIdx] || images[0]}
                     alt={vehicle.name}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain p-2 sm:p-4"
                   />
                   {hasDiscount && (
                     <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EA580C] text-white text-[12px] font-bold shadow">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Save {vehicle.discount}%
+                      Save {discountPct}%
                     </span>
                   )}
                 </div>

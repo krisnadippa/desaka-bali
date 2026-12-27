@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRupiah, type Vehicle } from "@/lib/admin-data";
+import { getVehicleDisplaySummary } from "@/lib/vehicle-meta";
 import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 
 const VEHICLE_TYPES = ["All", "Car", "Mini Bus", "Bus", "Motorcycle"];
@@ -84,18 +85,28 @@ export default function KendaraanClient({
 
   const filteredVehicles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return initialVehicles.filter((veh) => {
-      const normalizedType = normalizeVehicleType(veh.type);
-      const matchesType = selectedType === "All" || normalizedType === selectedType;
-      const matchesQuery =
-        !q ||
-        veh.name.toLowerCase().includes(q) ||
-        veh.brand.toLowerCase().includes(q) ||
-        veh.type.toLowerCase().includes(q) ||
-        normalizedType.toLowerCase().includes(q) ||
-        (veh.locations || []).some((l) => l.toLowerCase().includes(q));
-      return matchesType && matchesQuery;
-    });
+    const typeRank = (t?: string) => {
+      const n = normalizeVehicleType(t);
+      if (n === "Car") return 0;
+      if (n === "Mini Bus") return 1;
+      if (n === "Bus") return 2;
+      if (n === "Motorcycle") return 3;
+      return 4;
+    };
+    return initialVehicles
+      .filter((veh) => {
+        const normalizedType = normalizeVehicleType(veh.type);
+        const matchesType = selectedType === "All" || normalizedType === selectedType;
+        const matchesQuery =
+          !q ||
+          veh.name.toLowerCase().includes(q) ||
+          veh.brand.toLowerCase().includes(q) ||
+          veh.type.toLowerCase().includes(q) ||
+          normalizedType.toLowerCase().includes(q) ||
+          (veh.locations || []).some((l) => l.toLowerCase().includes(q));
+        return matchesType && matchesQuery;
+      })
+      .sort((a, b) => typeRank(a.type) - typeRank(b.type));
   }, [initialVehicles, selectedType, searchQuery]);
 
   const handleOpenDetail = (veh: Vehicle) => {
@@ -326,8 +337,8 @@ export default function KendaraanClient({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {filteredVehicles.map((veh) => {
                   const images = getVehicleImages(veh);
-                  const hasDiscount = Number(veh.discount || 0) > 0;
-                  const finalPrice = getDiscountedPrice(veh.pricePerDay, veh.discount);
+                  const { rawPrice, finalPrice, discountPct } = getVehicleDisplaySummary(veh);
+                  const hasDiscount = discountPct > 0;
 
                   const dateQuery = new URLSearchParams();
                   if (startDate) dateQuery.set("start", startDate);
@@ -344,27 +355,27 @@ export default function KendaraanClient({
                     <Link
                       key={veh.id}
                       href={`/kendaraan/${encodeURIComponent(veh.id)}${qs ? `?${qs}` : ""}`}
-                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
+                      className="group relative bg-white rounded-2xl shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
                     >
-                      <div className="relative aspect-[4/3] overflow-hidden bg-[#FEF9EC]">
+                      {hasDiscount && (
+                        <span className="absolute -top-3.5 -right-3.5 z-20 w-14 h-14 rounded-full bg-[#EA580C] text-white border-2 border-white shadow-lg flex flex-col items-center justify-center leading-none">
+                          <span className="text-[15px] font-extrabold">-{discountPct}%</span>
+                          <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">OFF</span>
+                        </span>
+                      )}
+                      <div className="relative aspect-[4/3] rounded-t-2xl overflow-hidden bg-white">
                         <img
                           src={images[0]}
                           alt={veh.name}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
-                        {hasDiscount && (
-                          <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EA580C] text-white text-[11px] font-bold shadow-sm">
-                            <Sparkles className="w-3 h-3" />
-                            Save {veh.discount}%
-                          </span>
-                        )}
                         <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 text-[#1C1917] text-[11.5px] font-semibold shadow-sm">
                           <Car className="w-3.5 h-3.5 text-[#C2410C]" />
                           {normalizeVehicleType(veh.type)}
                         </span>
                         {remainingOnDates !== null && (
                           <span
-                            className={`absolute top-3 right-3 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm ${
+                            className={`absolute top-3 left-3 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm ${
                               remainingOnDates > 0
                                 ? "bg-emerald-600 text-white"
                                 : "bg-rose-600 text-white"
@@ -404,7 +415,7 @@ export default function KendaraanClient({
                           <div className="text-right">
                             {hasDiscount && (
                               <div className="text-[11px] text-[#A8A29E] line-through tabular-nums">
-                                {formatRupiah(veh.pricePerDay)}
+                                {formatRupiah(rawPrice)}
                               </div>
                             )}
                             <div className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#C2410C] tabular-nums whitespace-nowrap">

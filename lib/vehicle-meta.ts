@@ -151,6 +151,55 @@ export function getVehicleModePrices(veh: {
   return { selfDrivePrice, withDriverPrice };
 }
 
+export function getVehicleDisplaySummary(veh: {
+  pricePerDay?: number | null;
+  discount?: number | null;
+  driverIncluded?: boolean | null;
+  priceSettings?: string | any[] | null;
+}): {
+  rawPrice: number;
+  finalPrice: number;
+  discountPct: number;
+} {
+  const { locationSettings } = parseVehicleMeta(veh.priceSettings);
+  const activeSettings = locationSettings.filter((s) => s?.isActive !== false);
+  const candidates: { raw: number; disc: number; final: number }[] = [];
+
+  for (const s of activeSettings) {
+    const disc = Math.max(0, Math.min(100, Number(s?.discount || 0)));
+    for (const raw of [Number(s?.priceSelfDrive || 0), Number(s?.priceWithDriver || 0)]) {
+      if (raw > 0) {
+        const final = disc > 0 ? Math.round(raw * (1 - disc / 100)) : raw;
+        candidates.push({ raw, disc, final });
+      }
+    }
+  }
+
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => a.final - b.final);
+    const best = candidates[0];
+    const fallbackDisc = Math.max(0, Math.min(100, Number(veh.discount || 0)));
+    const effectiveDisc = best.disc > 0 ? best.disc : fallbackDisc;
+    const effectiveFinal =
+      best.disc > 0
+        ? best.final
+        : effectiveDisc > 0
+          ? Math.round(best.raw * (1 - effectiveDisc / 100))
+          : best.raw;
+    return {
+      rawPrice: best.raw,
+      finalPrice: effectiveFinal,
+      discountPct: effectiveDisc,
+    };
+  }
+
+  const rawPrice = Number(veh.pricePerDay || 0);
+  const discountPct = Math.max(0, Math.min(100, Number(veh.discount || 0)));
+  const finalPrice =
+    discountPct > 0 ? Math.round(rawPrice * (1 - discountPct / 100)) : rawPrice;
+  return { rawPrice, finalPrice, discountPct };
+}
+
 export function add12HoursToTime(time: string): { time: string; crossesMidnight: boolean } {
   const [hStr, mStr] = (time || "09:00").split(":");
   const h = Number(hStr);
