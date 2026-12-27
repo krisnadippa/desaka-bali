@@ -84,11 +84,13 @@ export default function KendaraanDetailClient({
   bookedRanges,
   initialStartDate,
   initialEndDate,
+  relatedVehicles = [],
 }: {
   vehicle: Vehicle;
   bookedRanges: BookedDateRange[];
   initialStartDate?: string;
   initialEndDate?: string;
+  relatedVehicles?: Vehicle[];
 }) {
   const images = getVehicleImages(vehicle);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -473,20 +475,21 @@ export default function KendaraanDetailClient({
                     <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#B45309]">
                       Pilih Layanan Sewa
                     </p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-2">
                       {selfDrivePrice > 0 && (
                         <button
                           type="button"
                           onClick={() => handleServiceModeChange("self_drive")}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
                             serviceMode === "self_drive"
                               ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
                               : "border-[#E7E5E4] bg-white hover:border-[#EA580C]/50"
                           }`}
                         >
-                          <p className="text-[12px] font-bold text-[#1C1917]">Lepas Kunci</p>
-                          <p className="text-[11px] text-[#C2410C] font-semibold mt-0.5">
-                            {formatRupiah(selfDrivePrice)}/hari
+                          <p className="text-[12.5px] font-bold text-[#1C1917]">Lepas Kunci</p>
+                          <p className="text-[12px] text-[#C2410C] font-semibold tabular-nums">
+                            {formatRupiah(selfDrivePrice)}
+                            <span className="text-[11px] font-normal text-[#57534E]"> /hari</span>
                           </p>
                         </button>
                       )}
@@ -494,15 +497,16 @@ export default function KendaraanDetailClient({
                         <button
                           type="button"
                           onClick={() => handleServiceModeChange("with_driver")}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
                             serviceMode === "with_driver"
                               ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]"
                               : "border-[#E7E5E4] bg-white hover:border-[#EA580C]/50"
                           }`}
                         >
-                          <p className="text-[12px] font-bold text-[#1C1917]">Dengan Driver</p>
-                          <p className="text-[11px] text-[#C2410C] font-semibold mt-0.5">
-                            {formatRupiah(withDriverPrice)}/12 jam
+                          <p className="text-[12.5px] font-bold text-[#1C1917]">Dengan Driver</p>
+                          <p className="text-[12px] text-[#C2410C] font-semibold tabular-nums">
+                            {formatRupiah(withDriverPrice)}
+                            <span className="text-[11px] font-normal text-[#57534E]"> /12 jam</span>
                           </p>
                         </button>
                       )}
@@ -788,6 +792,83 @@ export default function KendaraanDetailClient({
               </form>
             </aside>
           </div>
+
+          {relatedVehicles.length > 0 && (
+            <section className="mt-14 pt-10 border-t border-[#E7E5E4]">
+              <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#C2410C] mb-1">
+                    Armada Tersedia
+                  </p>
+                  <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#1C1917]">
+                    Pilihan Kendaraan Lainnya
+                  </h2>
+                </div>
+                <Link
+                  href="/kendaraan"
+                  className="text-[13px] font-semibold text-[#C2410C] hover:text-[#9A3412] transition-colors"
+                >
+                  Lihat Semua Armada →
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {relatedVehicles.map((item) => {
+                  const thumb = getVehicleImages(item)[0] || "/images/hero-bg.png";
+                  const modePrices = getVehicleModePrices(item);
+                  const lowestPrice = Math.min(
+                    ...[
+                      modePrices.selfDrivePrice > 0 ? modePrices.selfDrivePrice : Infinity,
+                      modePrices.withDriverPrice > 0 ? modePrices.withDriverPrice : Infinity,
+                    ]
+                  );
+                  const displayPrice = Number.isFinite(lowestPrice)
+                    ? lowestPrice
+                    : item.pricePerDay;
+
+                  return (
+                    <Link
+                      key={item.id}
+                      href={`/kendaraan/${item.id}`}
+                      className="group bg-white rounded-2xl border border-[#E7E5E4] overflow-hidden shadow-xs hover:shadow-md hover:border-[#C2410C]/40 transition-all flex flex-col"
+                    >
+                      <div className="relative aspect-[4/3] bg-[#F5F5F4] overflow-hidden">
+                        <img
+                          src={thumb}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        {item.type && (
+                          <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-semibold text-[#1C1917] shadow-xs">
+                            <Car className="w-3 h-3 text-[#C2410C]" />
+                            {item.type}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-4 flex flex-col flex-1 justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-medium text-[#78716C] flex items-center gap-1.5 mb-1">
+                            <Users className="w-3 h-3" />
+                            {item.capacity} Kursi{item.brand ? ` · ${item.brand}` : ""}
+                          </p>
+                          <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#1C1917] group-hover:text-[#C2410C] transition-colors line-clamp-2">
+                            {item.name}
+                          </h3>
+                        </div>
+                        <div className="pt-2.5 border-t border-[#F5F5F4] flex items-baseline justify-between">
+                          <span className="text-[11px] text-[#78716C]">Mulai dari</span>
+                          <span className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#C2410C] tabular-nums">
+                            {formatRupiah(displayPrice)}
+                            <span className="text-[11px] font-normal text-[#78716C]"> /hari</span>
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       </main>
 

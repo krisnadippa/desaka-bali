@@ -10,6 +10,7 @@ import { GalleryItem } from "@/lib/admin-data";
 import Image from "next/image";
 import { saveGalleryItem, deleteGalleryItem } from "../actions";
 import { uploadImage } from "../upload-action";
+import ImageCropModal, { type CropQueueItem } from "@/components/admin/ImageCropModal";
 
 function generateId() { return Math.random().toString(36).slice(2, 9); }
 
@@ -33,6 +34,7 @@ export default function GalleryClient({ initialData }: { initialData: any[] }) {
   const [editing, setEditing] = useState<GalleryItem | null>(null);
   const [form, setForm] = useState<Partial<GalleryItem>>(defaultForm);
   const [uploading, setUploading] = useState(false);
+  const [cropQueue, setCropQueue] = useState<CropQueueItem[]>([]);
 
   const filtered = items.filter((g) => {
     const matchSearch = g.title.toLowerCase().includes(search.toLowerCase());
@@ -153,15 +155,14 @@ export default function GalleryClient({ initialData }: { initialData: any[] }) {
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    setUploading(true);
                     const reader = new FileReader();
-                    reader.onloadend = async () => {
-                      const res = await uploadImage(reader.result as string);
-                      if (res.success && res.url) setForm((p) => ({ ...p, imageUrl: res.url }));
-                      else alert(res.error || "Gagal upload gambar");
-                      setUploading(false);
+                    reader.onloadend = () => {
+                      if (typeof reader.result === "string") {
+                        setCropQueue([{ name: file.name, dataUrl: reader.result }]);
+                      }
                     };
                     reader.readAsDataURL(file);
+                    e.target.value = "";
                   }
                 }}
                 className="w-full text-[13px] text-slate-500 file:mr-4 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-[12.5px] file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 cursor-pointer disabled:opacity-50"
@@ -185,6 +186,25 @@ export default function GalleryClient({ initialData }: { initialData: any[] }) {
           <Button variant="outline" className="flex-1" onClick={() => setDeleteId(null)}>Batal</Button>
         </div>
       </Modal>
+
+      <ImageCropModal
+        queue={cropQueue}
+        onCancel={() => setCropQueue([])}
+        onConfirm={async (croppedList) => {
+          setCropQueue([]);
+          const dataUrl = croppedList[0];
+          if (!dataUrl) return;
+          setUploading(true);
+          try {
+            const res = await uploadImage(dataUrl);
+            if (res.success && res.url) setForm((p) => ({ ...p, imageUrl: res.url }));
+            else alert(res.error || "Gagal upload gambar");
+          } catch {
+            alert("Gagal upload gambar");
+          }
+          setUploading(false);
+        }}
+      />
     </div>
   );
 }

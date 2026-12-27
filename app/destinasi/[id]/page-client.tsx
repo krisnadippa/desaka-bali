@@ -32,14 +32,45 @@ function getDiscountedPrice(price: number, discount?: number): number {
   return price;
 }
 
-export default function DestinasiDetailClient({ pkg }: { pkg: TourPackage }) {
+function parsePriceRules(
+  raw: TourPackage["priceRules"]
+): { minParticipants: number; price: number }[] {
+  if (!raw) return [];
+  try {
+    const arr = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((r: any) => ({
+        minParticipants: Math.max(1, Number(r?.minParticipants || 0)),
+        price: Math.max(0, Number(r?.price || 0)),
+      }))
+      .filter((r) => r.minParticipants > 0 && r.price > 0)
+      .sort((a, b) => a.minParticipants - b.minParticipants);
+  } catch {
+    return [];
+  }
+}
+
+export default function DestinasiDetailClient({
+  pkg,
+  relatedPackages = [],
+}: {
+  pkg: TourPackage;
+  relatedPackages?: TourPackage[];
+}) {
   const images = getPackageImages(pkg);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [bookingDate, setBookingDate] = useState("");
   const [bookingGuests, setBookingGuests] = useState(2);
 
+  const rules = parsePriceRules(pkg.priceRules);
+  const matchedRule = [...rules]
+    .sort((a, b) => b.minParticipants - a.minParticipants)
+    .find((r) => bookingGuests >= r.minParticipants);
+
   const hasDiscount = Number(pkg.discount || 0) > 0;
-  const finalPrice = getDiscountedPrice(pkg.price, pkg.discount);
+  const activeRawPrice = matchedRule ? matchedRule.price : pkg.price;
+  const finalPrice = getDiscountedPrice(activeRawPrice, pkg.discount);
   const estimatedTotal = finalPrice * Math.max(1, bookingGuests);
 
   const handleWhatsAppBooking = () => {
@@ -55,7 +86,7 @@ export default function DestinasiDetailClient({ pkg }: { pkg: TourPackage }) {
       `• Jumlah Peserta: ${bookingGuests} orang`,
       ``,
       `*Estimasi Biaya*`,
-      `• Harga / pax: ${formatRupiah(finalPrice)}`,
+      `• Harga / pax: ${formatRupiah(finalPrice)}${matchedRule ? ` (Harga Group ${matchedRule.minParticipants}+ orang)` : ""}`,
       `• Estimasi Total: ${formatRupiah(estimatedTotal)}`,
       ``,
       `Mohon informasi ketersediaan & langkah selanjutnya. Terima kasih!`,
@@ -190,10 +221,87 @@ export default function DestinasiDetailClient({ pkg }: { pkg: TourPackage }) {
                   </div>
                   {hasDiscount && (
                     <div className="text-[12.5px] text-[#A8A29E] line-through tabular-nums">
-                      {formatRupiah(pkg.price)}
+                      {formatRupiah(activeRawPrice)}
+                    </div>
+                  )}
+                  {matchedRule && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11.5px] font-semibold">
+                      <Check className="w-3.5 h-3.5" />
+                      Harga Hemat {matchedRule.minParticipants} Orang ke Atas Aktif
                     </div>
                   )}
                 </div>
+
+                {rules.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[12px] font-semibold text-[#1C1917]">
+                      Pilihan Harga Berdasarkan Jumlah Peserta
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {rules[0].minParticipants > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setBookingGuests(1)}
+                          className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !matchedRule
+                              ? "border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]/30"
+                              : "border-[#E7E5E4] bg-[#FAF9F6] hover:border-[#C2410C]/40"
+                          }`}
+                        >
+                          <div>
+                            <p className="text-[12.5px] font-bold text-[#1C1917]">
+                              1 – {rules[0].minParticipants - 1} Orang
+                            </p>
+                            <p className="text-[11px] text-[#57534E]">Harga normal</p>
+                          </div>
+                          <span className="text-[13px] font-bold text-[#1C1917] tabular-nums">
+                            {formatRupiah(getDiscountedPrice(pkg.price, pkg.discount))}
+                            <span className="text-[11px] font-normal text-[#57534E]"> /org</span>
+                          </span>
+                        </button>
+                      )}
+                      {rules.map((r) => {
+                        const isActiveTier =
+                          matchedRule?.minParticipants === r.minParticipants;
+                        const tierPrice = getDiscountedPrice(r.price, pkg.discount);
+                        return (
+                          <button
+                            key={r.minParticipants}
+                            type="button"
+                            onClick={() =>
+                              setBookingGuests((prev) =>
+                                prev >= r.minParticipants ? prev : r.minParticipants
+                              )
+                            }
+                            className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              isActiveTier
+                                ? "border-[#EA580C] bg-orange-50/80 ring-1 ring-[#EA580C]/30"
+                                : "border-[#E7E5E4] bg-[#FAF9F6] hover:border-[#C2410C]/40"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-[12.5px] font-bold text-[#1C1917]">
+                                  {r.minParticipants} Orang ke Atas
+                                </p>
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                                  Lebih Hemat
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#57534E]">
+                                Berlaku mulai {r.minParticipants} peserta
+                              </p>
+                            </div>
+                            <span className="text-[13px] font-bold text-[#C2410C] tabular-nums">
+                              {formatRupiah(tierPrice)}
+                              <span className="text-[11px] font-normal text-[#57534E]"> /org</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-3.5">
                   <div className="flex flex-col gap-1.5">
@@ -246,6 +354,72 @@ export default function DestinasiDetailClient({ pkg }: { pkg: TourPackage }) {
               </div>
             </aside>
           </div>
+
+          {relatedPackages.length > 0 && (
+            <section className="mt-14 pt-10 border-t border-[#E7E5E4]">
+              <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#C2410C] mb-1">
+                    Rekomendasi Lainnya
+                  </p>
+                  <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#1C1917]">
+                    Destinasi &amp; Paket Serupa
+                  </h2>
+                </div>
+                <Link
+                  href="/destinasi"
+                  className="text-[13px] font-semibold text-[#C2410C] hover:text-[#9A3412] transition-colors"
+                >
+                  Lihat Semua Destinasi →
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {relatedPackages.map((item) => {
+                  const thumb = getPackageImages(item)[0] || "/images/hero-bg.png";
+                  return (
+                    <Link
+                      key={item.id}
+                      href={`/destinasi/${item.id}`}
+                      className="group bg-white rounded-2xl border border-[#E7E5E4] overflow-hidden shadow-xs hover:shadow-md hover:border-[#C2410C]/40 transition-all flex flex-col"
+                    >
+                      <div className="relative aspect-[4/3] bg-[#F5F5F4] overflow-hidden">
+                        <img
+                          src={thumb}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        {item.location && (
+                          <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-semibold text-[#1C1917] shadow-xs">
+                            <MapPin className="w-3 h-3 text-[#C2410C]" />
+                            {item.location}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-4 flex flex-col flex-1 justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-medium text-[#78716C] flex items-center gap-1 mb-1">
+                            <Clock className="w-3 h-3" />
+                            {item.duration}
+                          </p>
+                          <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#1C1917] group-hover:text-[#C2410C] transition-colors line-clamp-2">
+                            {item.name}
+                          </h3>
+                        </div>
+                        <div className="pt-2.5 border-t border-[#F5F5F4] flex items-baseline justify-between">
+                          <span className="text-[11px] text-[#78716C]">Mulai dari</span>
+                          <span className="font-[family-name:var(--font-plus-jakarta)] text-[15px] font-bold text-[#C2410C] tabular-nums">
+                            {formatRupiah(item.price)}
+                            <span className="text-[11px] font-normal text-[#78716C]"> /pax</span>
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       </main>
 

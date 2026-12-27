@@ -10,6 +10,7 @@ import { TourPackage, formatRupiah } from "@/lib/admin-data";
 import Image from "next/image";
 import { saveTourPackage, deleteTourPackage } from "../actions";
 import { uploadImage } from "../upload-action";
+import ImageCropModal, { type CropQueueItem } from "@/components/admin/ImageCropModal";
 
 function generateId() { return Math.random().toString(36).slice(2, 9); }
 
@@ -67,7 +68,17 @@ const defaultForm: Partial<TourPackage> = {
   facilities: [], description: "", imageUrl: "", status: "Active",
 };
 
-export default function PackagesClient({ initialData }: { initialData: any[] }) {
+export default function PackagesClient({
+  initialData,
+  cityNames = ["Bali"],
+}: {
+  initialData: any[];
+  cityNames?: string[];
+}) {
+  const locationOptions = (cityNames.length > 0 ? cityNames : ["Bali"]).map((name) => ({
+    value: name,
+    label: name,
+  }));
   const [items, setItems] = useState<any[]>(initialData);
   const [search, setSearch] = useState("");
   const [filterLocation, setFilterLocation] = useState("All");
@@ -77,6 +88,7 @@ export default function PackagesClient({ initialData }: { initialData: any[] }) 
   const [form, setForm] = useState<Partial<TourPackage>>(defaultForm);
   const [facilitiesText, setFacilitiesText] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [cropQueue, setCropQueue] = useState<CropQueueItem[]>([]);
   const [newRuleMin, setNewRuleMin] = useState<number | "">("");
   const [newRulePrice, setNewRulePrice] = useState<number>(0);
 
@@ -442,36 +454,23 @@ export default function PackagesClient({ initialData }: { initialData: any[] }) 
                           return;
                         }
 
-                        setUploading(true);
-                        const uploadedUrls: string[] = [];
+                        const queued: CropQueueItem[] = [];
                         for (let i = 0; i < files.length; i++) {
                           const file = files[i];
                           try {
-                            const base64 = await new Promise<string>((resolve, reject) => {
+                            const dataUrl = await new Promise<string>((resolve, reject) => {
                               const reader = new FileReader();
                               reader.onloadend = () => resolve(reader.result as string);
                               reader.onerror = reject;
                               reader.readAsDataURL(file);
                             });
-                            
-                            // Compress client-side
-                            const compressedBase64 = await compressImage(base64);
-                            
-                            const res = await uploadImage(compressedBase64);
-                            if (res.success && res.url) {
-                              uploadedUrls.push(res.url);
-                            } else {
-                              alert(res.error || `Gagal upload gambar: ${file.name}`);
-                            }
-                          } catch (err) {
-                            alert(`Gagal membaca/mengompresi file: ${file.name}`);
+                            queued.push({ name: file.name, dataUrl });
+                          } catch {
+                            alert(`Gagal membaca file: ${file.name}`);
                           }
                         }
-                        if (uploadedUrls.length > 0) {
-                          setForm((p) => ({ ...p, imageUrl: [...current, ...uploadedUrls].join(',') }));
-                        }
-                        setUploading(false);
-                        e.target.value = ""; // reset input
+                        if (queued.length > 0) setCropQueue(queued);
+                        e.target.value = "";
                       }
                     }}
                     className="hidden"
@@ -499,6 +498,32 @@ export default function PackagesClient({ initialData }: { initialData: any[] }) 
           <Button variant="outline" className="flex-1" onClick={() => setDeleteId(null)}>Batal</Button>
         </div>
       </Modal>
+
+      <ImageCropModal
+        queue={cropQueue}
+        onCancel={() => setCropQueue([])}
+        onConfirm={async (croppedList) => {
+          setCropQueue([]);
+          setUploading(true);
+          const current = form.imageUrl
+            ? form.imageUrl.split(",").map((u) => u.trim()).filter(Boolean)
+            : [];
+          const uploadedUrls: string[] = [];
+          for (const dataUrl of croppedList) {
+            try {
+              const res = await uploadImage(dataUrl);
+              if (res.success && res.url) uploadedUrls.push(res.url);
+              else alert(res.error || "Gagal upload gambar");
+            } catch {
+              alert("Gagal upload gambar");
+            }
+          }
+          if (uploadedUrls.length > 0) {
+            setForm((p) => ({ ...p, imageUrl: [...current, ...uploadedUrls].join(",") }));
+          }
+          setUploading(false);
+        }}
+      />
     </div>
   );
 }

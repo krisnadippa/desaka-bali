@@ -11,6 +11,7 @@ import { parseVehicleMeta, serializeVehiclePriceSettings } from "@/lib/vehicle-m
 import Image from "next/image";
 import { saveVehicle, deleteVehicle } from "../actions";
 import { uploadImage } from "../upload-action";
+import ImageCropModal, { type CropQueueItem } from "@/components/admin/ImageCropModal";
 
 function generateId() { return Math.random().toString(36).slice(2, 9); }
 
@@ -77,6 +78,8 @@ const typeColors: Record<string, string> = {
 export default function VehiclesClient({ initialData }: { initialData: any[] }) {
   const [items, setItems] = useState<any[]>(initialData);
   const [search, setSearch] = useState("");
+  const [filterType, setFilterType] = useState("All");
+  const [filterStatus, setFilterStatus] = useState("All");
   const [filterLocation, setFilterLocation] = useState("All");
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -86,6 +89,7 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
   const [monthlyPrice, setMonthlyPrice] = useState<number>(0);
   const [facilitiesText, setFacilitiesText] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [cropQueue, setCropQueue] = useState<CropQueueItem[]>([]);
 
   const getDisplayPrice = (veh: any) => {
     const { locationSettings: settings } = parseVehicleMeta(veh.priceSettings);
@@ -104,11 +108,36 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
     return (veh.pricePerDay || 0) - ((veh.pricePerDay || 0) * (veh.discount || 0) / 100);
   };
 
+  const normalizeType = (t?: string | null) => {
+    const lower = String(t || "").toLowerCase();
+    if (lower.includes("mini bus")) return "Mini Bus";
+    if (lower.includes("bus")) return "Bus";
+    if (lower.includes("motor") || lower.includes("bike") || lower.includes("scooter")) return "Motorcycle";
+    if (lower.includes("car")) return "Car";
+    return t || "Car";
+  };
+
+  const typeCounts = items.reduce<Record<string, number>>((acc, v) => {
+    const t = normalizeType(v.type);
+    acc[t] = (acc[t] || 0) + 1;
+    return acc;
+  }, {});
+
   const filtered = items.filter((v) => {
-    const matchSearch = v.name.toLowerCase().includes(search.toLowerCase()) || v.brand.toLowerCase().includes(search.toLowerCase());
+    const q = search.trim().toLowerCase();
+    const meta = parseVehicleMeta(v.priceSettings);
+    const matchSearch =
+      !q ||
+      v.name.toLowerCase().includes(q) ||
+      v.brand.toLowerCase().includes(q) ||
+      meta.plateNumbers.some((p) => p.toLowerCase().includes(q));
+    const matchType = filterType === "All" || normalizeType(v.type) === filterType;
+    const matchStatus = filterStatus === "All" || v.status === filterStatus;
     const matchLocation = filterLocation === "All" || (v.locations || []).includes(filterLocation);
-    return matchSearch && matchLocation;
+    return matchSearch && matchType && matchStatus && matchLocation;
   });
+
+  const totalFilteredUnits = filtered.reduce((sum, v) => sum + Math.max(1, Number(v.totalUnits || 1)), 0);
 
   const openCreate = () => {
     setEditing(null);
@@ -217,33 +246,75 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[20px] font-bold text-slate-800">Kendaraan</h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">{filtered.length} kendaraan terdaftar</p>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            {filtered.length} model · {totalFilteredUnits} unit terdaftar
+          </p>
         </div>
         <Button icon={<PlusCircle size={15} />} onClick={openCreate}>Tambah Kendaraan</Button>
       </div>
 
       {/* Search & Filter */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="text" placeholder="Cari kendaraan..." value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400" />
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Cari nama kendaraan, merek, atau plat nomor..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+            />
+          </div>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="px-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 sm:w-44 bg-white"
+          >
+            <option value="All">Semua Status</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+          <select
+            value={filterLocation}
+            onChange={(e) => setFilterLocation(e.target.value)}
+            className="px-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 sm:w-44 bg-white"
+          >
+            <option value="All">Semua Lokasi</option>
+            {locationOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
         </div>
-        <select 
-          value={filterLocation}
-          onChange={(e) => setFilterLocation(e.target.value)}
-          className="px-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 sm:w-48 bg-white"
-        >
-          <option value="All">Semua Lokasi</option>
-          {locationOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-        </select>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+          {["All", ...typeOptions.map((t) => t.value)].map((type) => {
+            const active = filterType === type;
+            const count = type === "All" ? items.length : typeCounts[type] || 0;
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setFilterType(type)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700"
+                }`}
+              >
+                {type === "All" ? "Semua Tipe" : type}{" "}
+                <span className={`ml-1 text-[11px] ${active ? "text-slate-300" : "text-slate-400"}`}>
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Cards grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
         {filtered.map((veh) => (
           <div key={veh.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
-            <div className="relative h-44">
+            <div className="relative aspect-[4/3] bg-slate-100">
               <Image
                 src={(veh.imageUrl ? veh.imageUrl.split(',')[0].trim() : "") || "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=600"}
                 alt={veh.name}
@@ -275,8 +346,8 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                   <>
                     {meta.plateNumbers.length > 0 && (
                       <div className="flex flex-wrap gap-1">
-                        {meta.plateNumbers.map((plate) => (
-                          <span key={plate} className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        {meta.plateNumbers.map((plate, idx) => (
+                          <span key={`${plate}-${idx}`} className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                             {plate}
                           </span>
                         ))}
@@ -553,36 +624,23 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
                           return;
                         }
 
-                        setUploading(true);
-                        const uploadedUrls: string[] = [];
+                        const queued: CropQueueItem[] = [];
                         for (let i = 0; i < files.length; i++) {
                           const file = files[i];
                           try {
-                            const base64 = await new Promise<string>((resolve, reject) => {
+                            const dataUrl = await new Promise<string>((resolve, reject) => {
                               const reader = new FileReader();
                               reader.onloadend = () => resolve(reader.result as string);
                               reader.onerror = reject;
                               reader.readAsDataURL(file);
                             });
-                            
-                            // Compress client-side
-                            const compressedBase64 = await compressImage(base64);
-                            
-                            const res = await uploadImage(compressedBase64);
-                            if (res.success && res.url) {
-                              uploadedUrls.push(res.url);
-                            } else {
-                              alert(res.error || `Gagal upload gambar: ${file.name}`);
-                            }
-                          } catch (err) {
-                            alert(`Gagal membaca/mengompresi file: ${file.name}`);
+                            queued.push({ name: file.name, dataUrl });
+                          } catch {
+                            alert(`Gagal membaca file: ${file.name}`);
                           }
                         }
-                        if (uploadedUrls.length > 0) {
-                          setForm((p) => ({ ...p, imageUrl: [...current, ...uploadedUrls].join(',') }));
-                        }
-                        setUploading(false);
-                        e.target.value = ""; // reset input
+                        if (queued.length > 0) setCropQueue(queued);
+                        e.target.value = "";
                       }
                     }}
                     className="hidden"
@@ -609,6 +667,32 @@ export default function VehiclesClient({ initialData }: { initialData: any[] }) 
           <Button variant="outline" className="flex-1" onClick={() => setDeleteId(null)}>Batal</Button>
         </div>
       </Modal>
+
+      <ImageCropModal
+        queue={cropQueue}
+        onCancel={() => setCropQueue([])}
+        onConfirm={async (croppedList) => {
+          setCropQueue([]);
+          setUploading(true);
+          const current = form.imageUrl
+            ? form.imageUrl.split(",").map((u) => u.trim()).filter(Boolean)
+            : [];
+          const uploadedUrls: string[] = [];
+          for (const dataUrl of croppedList) {
+            try {
+              const res = await uploadImage(dataUrl);
+              if (res.success && res.url) uploadedUrls.push(res.url);
+              else alert(res.error || "Gagal upload gambar");
+            } catch {
+              alert("Gagal upload gambar");
+            }
+          }
+          if (uploadedUrls.length > 0) {
+            setForm((p) => ({ ...p, imageUrl: [...current, ...uploadedUrls].join(",") }));
+          }
+          setUploading(false);
+        }}
+      />
     </div>
   );
 }

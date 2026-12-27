@@ -25,6 +25,7 @@ import {
   FileSignature,
   LogOut,
   Activity,
+  Globe,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -92,6 +93,7 @@ const navItems: NavItem[] = [
     ],
   },
   { label: "Aktivitas Staff", href: "/admin/activity", icon: <Activity size={18} />, superAdminOnly: true },
+  { label: "Kota Destinasi", href: "/admin/destinations-setting", icon: <Globe size={18} />, superAdminOnly: true },
   { label: "Settings", href: "/admin/settings", icon: <Settings size={18} />, superAdminOnly: true },
 ];
 

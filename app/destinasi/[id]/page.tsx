@@ -19,5 +19,22 @@ export default async function DestinasiDetailPage({
     notFound();
   }
 
-  return <DestinasiDetailClient pkg={pkg} />;
+  const candidatePackages = (await prisma.tourPackage.findMany({
+    where: {
+      status: "Active",
+      id: { not: pkg.id },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 12,
+  })) as TourPackage[];
+
+  const relatedPackages = candidatePackages
+    .sort((a, b) => {
+      const aSameLoc = a.location === pkg.location ? 0 : 1;
+      const bSameLoc = b.location === pkg.location ? 0 : 1;
+      return aSameLoc - bSameLoc;
+    })
+    .slice(0, 4);
+
+  return <DestinasiDetailClient pkg={pkg} relatedPackages={relatedPackages} />;
 }

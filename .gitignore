@@ -48,3 +48,4 @@ next-env.d.ts
 .local-activity-logs.json
 .local-push-subs.json
 .local-push-dispatch.json
+.local-destination-cities.json

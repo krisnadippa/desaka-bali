@@ -212,7 +212,7 @@ async function main() {
         {
           id: "veh-003",
           name: "Yamaha NMAX 155 Connected",
-          type: "Motorbike",
+          type: "Motorcycle",
           brand: "Yamaha",
           locations: ["Bali"],
           capacity: 2,

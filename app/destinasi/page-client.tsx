@@ -18,19 +18,6 @@ import {
 import { formatRupiah, type TourPackage } from "@/lib/admin-data";
 import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 
-const CITIES = [
-  "All",
-  "Bali",
-  "Jakarta",
-  "Labuan Bajo",
-  "Yogyakarta",
-  "Malang",
-  "Malaysia",
-  "China",
-  "Vietnam",
-  "Thailand",
-];
-
 function getPackageImages(pkg: TourPackage): string[] {
   if (!pkg.imageUrl) return ["/images/destinasi.jpg"];
   const urls = pkg.imageUrl
@@ -48,9 +35,9 @@ function getDiscountedPrice(price: number, discount?: number): number {
   return price;
 }
 
-function mapQueryCity(raw: string | null): string {
+function mapQueryCity(raw: string | null, cities: string[]): string {
   if (!raw) return "All";
-  const matched = CITIES.find(
+  const matched = cities.find(
     (c) => c !== "All" && raw.toLowerCase().includes(c.toLowerCase())
   );
   return matched || "All";
@@ -58,14 +45,17 @@ function mapQueryCity(raw: string | null): string {
 
 export default function DestinasiClient({
   initialPackages,
+  cityNames = ["Bali"],
 }: {
   initialPackages: TourPackage[];
+  cityNames?: string[];
 }) {
   const searchParams = useSearchParams();
   const { lang } = useLanguage();
   const isId = lang === "id";
+  const cities = useMemo(() => ["All", ...cityNames], [cityNames]);
   const initialDest = searchParams.get("destination");
-  const mappedCity = mapQueryCity(initialDest);
+  const mappedCity = mapQueryCity(initialDest, cities);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedCity, setSelectedCity] = useState(mappedCity);
@@ -248,7 +238,7 @@ export default function DestinasiClient({
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
-                {CITIES.map((city) => {
+                {cities.map((city) => {
                   const active = selectedCity === city;
                   return (
                     <button

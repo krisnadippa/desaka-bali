@@ -27,12 +27,30 @@ export default async function KendaraanDetailPage({
   const bookedMap = await getBookedRangesByVehicle();
   const bookedRanges = getRangesForVehicle(bookedMap, vehicle.id, vehicle.name);
 
+  const candidateVehicles = (await prisma.vehicle.findMany({
+    where: {
+      status: "Active",
+      id: { not: vehicle.id },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 12,
+  })) as Vehicle[];
+
+  const relatedVehicles = candidateVehicles
+    .sort((a, b) => {
+      const aSameType = a.type === vehicle.type ? 0 : 1;
+      const bSameType = b.type === vehicle.type ? 0 : 1;
+      return aSameType - bSameType;
+    })
+    .slice(0, 4);
+
   return (
     <KendaraanDetailClient
       vehicle={vehicle}
       bookedRanges={bookedRanges}
       initialStartDate={start || ""}
       initialEndDate={end || ""}
+      relatedVehicles={relatedVehicles}
     />
   );
 }

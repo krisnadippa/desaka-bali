@@ -4,6 +4,24 @@ export interface VehicleMeta {
   locationSettings: any[];
 }
 
+export function formatPlateNumber(raw: string): string {
+  const cleaned = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!cleaned) return "";
+  const full = cleaned.match(/^([A-Z]{1,2})(\d{1,4})([A-Z]{0,3})$/);
+  if (full) {
+    return [full[1], full[2], full[3]].filter(Boolean).join(" ");
+  }
+  const noPrefix = cleaned.match(/^(\d{1,4})([A-Z]{1,3})$/);
+  if (noPrefix) {
+    return `${noPrefix[1]} ${noPrefix[2]}`;
+  }
+  const fallback = cleaned.match(/^([A-Z]{1,2})(\d+)([A-Z]*)$/);
+  if (fallback) {
+    return [fallback[1], fallback[2], fallback[3]].filter(Boolean).join(" ");
+  }
+  return String(raw || "").trim().toUpperCase();
+}
+
 export function parseVehicleMeta(priceSettings?: string | any[] | null): VehicleMeta {
   let raw: any[] = [];
   if (typeof priceSettings === "string" && priceSettings.trim()) {
@@ -21,7 +39,7 @@ export function parseVehicleMeta(priceSettings?: string | any[] | null): Vehicle
   const locationSettings = raw.filter((item) => !item || item.__meta !== true);
 
   const plateNumbers = Array.isArray(metaObj?.plateNumbers)
-    ? metaObj.plateNumbers.map((p: any) => String(p || "").trim()).filter(Boolean)
+    ? metaObj.plateNumbers.map((p: any) => formatPlateNumber(String(p || ""))).filter(Boolean)
     : [];
   const monthlyPrice = Number(metaObj?.monthlyPrice || 0) || 0;
 
@@ -39,7 +57,7 @@ export function serializeVehiclePriceSettings(
   const current = parseVehicleMeta(priceSettings);
   const nextPlates =
     updates.plateNumbers !== undefined
-      ? updates.plateNumbers.map((p) => p.trim())
+      ? updates.plateNumbers.map((p) => formatPlateNumber(p))
       : current.plateNumbers;
   const nextMonthly =
     updates.monthlyPrice !== undefined ? Number(updates.monthlyPrice || 0) : current.monthlyPrice;

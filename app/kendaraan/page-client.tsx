@@ -39,12 +39,26 @@ function getDiscountedPrice(price: number, discount?: number): number {
   return price;
 }
 
+function normalizeVehicleType(raw: string | undefined | null): string {
+  if (!raw) return "Car";
+  const lower = raw.toLowerCase();
+  if (lower.includes("mini bus")) return "Mini Bus";
+  if (lower.includes("bus")) return "Bus";
+  if (lower.includes("motor") || lower.includes("bike") || lower.includes("scooter")) {
+    return "Motorcycle";
+  }
+  if (lower.includes("car")) return "Car";
+  return raw;
+}
+
 function mapQueryVehicleType(raw: string | null): string {
   if (!raw) return "All";
   const lower = raw.toLowerCase();
   if (lower.includes("mini bus")) return "Mini Bus";
   if (lower.includes("bus")) return "Bus";
-  if (lower.includes("motor")) return "Motorcycle";
+  if (lower.includes("motor") || lower.includes("bike") || lower.includes("scooter")) {
+    return "Motorcycle";
+  }
   if (lower.includes("car")) return "Car";
   return "All";
 }
@@ -71,12 +85,14 @@ export default function KendaraanClient({
   const filteredVehicles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return initialVehicles.filter((veh) => {
-      const matchesType = selectedType === "All" || veh.type === selectedType;
+      const normalizedType = normalizeVehicleType(veh.type);
+      const matchesType = selectedType === "All" || normalizedType === selectedType;
       const matchesQuery =
         !q ||
         veh.name.toLowerCase().includes(q) ||
         veh.brand.toLowerCase().includes(q) ||
         veh.type.toLowerCase().includes(q) ||
+        normalizedType.toLowerCase().includes(q) ||
         (veh.locations || []).some((l) => l.toLowerCase().includes(q));
       return matchesType && matchesQuery;
     });
@@ -330,7 +346,7 @@ export default function KendaraanClient({
                       href={`/kendaraan/${encodeURIComponent(veh.id)}${qs ? `?${qs}` : ""}`}
                       className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E7E5E4]/80 flex flex-col hover:-translate-y-1 transition-all duration-200"
                     >
-                      <div className="relative h-52 overflow-hidden bg-[#FEF9EC]">
+                      <div className="relative aspect-[4/3] overflow-hidden bg-[#FEF9EC]">
                         <img
                           src={images[0]}
                           alt={veh.name}
@@ -344,7 +360,7 @@ export default function KendaraanClient({
                         )}
                         <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 text-[#1C1917] text-[11.5px] font-semibold shadow-sm">
                           <Car className="w-3.5 h-3.5 text-[#C2410C]" />
-                          {veh.type}
+                          {normalizeVehicleType(veh.type)}
                         </span>
                         {remainingOnDates !== null && (
                           <span

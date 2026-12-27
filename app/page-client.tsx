@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import DatePickerField from "@/components/DatePickerField";
 import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 import {
@@ -231,29 +231,39 @@ const POPULAR_DESTINATIONS = [
   },
 ];
 
-const HERO_BG = "/images/hero3.jpeg";
-
-const HOW_TO_BOOK_BG = "/images/hero2.jpeg";
+const HERO_BG = "/images/herobaru1.jpeg";
 
 const HOW_TO_BOOK_STEPS = [
   {
+    number: "01",
     title: "Search Your Trip",
-    description: "Enter destination, dates, and travelers.",
+    titleId: "Pilih Paket / Armada",
+    description: "Choose your destination, vehicle, dates, and number of travelers.",
+    descriptionId: "Pilih destinasi, kendaraan, tanggal perjalanan, dan jumlah peserta.",
     icon: Compass,
   },
   {
+    number: "02",
     title: "Compare & Customize",
-    description: "Tailor flights, stays, and add-ons.",
+    titleId: "Sesuaikan Kebutuhan",
+    description: "Pick self-drive or with driver (12 hrs/day), itinerary, and add-ons.",
+    descriptionId: "Pilih lepas kunci atau dengan driver (12 jam/hari), rute, dan fasilitas.",
     icon: SlidersHorizontal,
   },
   {
+    number: "03",
     title: "Secure Checkout",
-    description: "Pay safely with zero hidden fees.",
+    titleId: "Pembayaran Aman",
+    description: "Transparent pricing with zero hidden fees and clear schedule.",
+    descriptionId: "Harga transparan tanpa biaya tersembunyi dengan jadwal yang jelas.",
     icon: ShieldCheck,
   },
   {
+    number: "04",
     title: "Confirm to WhatsApp Admin",
+    titleId: "Konfirmasi ke WhatsApp Admin",
     description: "Fast confirmation & schedule check directly via WhatsApp.",
+    descriptionId: "Konfirmasi cepat dan pengecekan jadwal langsung melalui WhatsApp.",
     icon: Ticket,
   },
 ];
@@ -502,11 +512,11 @@ export default function PageClient({
               onError={(e) => {
                 e.currentTarget.src = "/images/hero10.jpg";
               }}
-              alt="Hot air balloons floating over Cappadocia at golden sunset"
-              className="w-full h-full object-cover object-center md:object-right"
+              alt="Desaka Bali vehicle fleet lineup at golden sunset"
+              className="w-full h-full object-cover object-[center_72%] md:object-[right_72%]"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-white/95 from-20% via-white/70 via-45% to-transparent to-75%" />
-            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white to-transparent" />
           </div>
 
           <div className="relative z-10 max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-6">
@@ -922,7 +932,7 @@ export default function PageClient({
                         <img
                           src={firstImg}
                           alt={veh.name}
-                          className="w-full h-44 object-cover"
+                          className="w-full aspect-[4/3] object-cover"
                         />
                         <div className="p-4 flex flex-col gap-2 flex-1 justify-between">
                           <header>
@@ -972,153 +982,81 @@ export default function PageClient({
           </div>
         </section>
 
-        {/* Exclusive Deals Newsletter Banner */}
-        <section id="deals" className="pb-12">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-[20px] overflow-hidden bg-[#1C1917] text-white shadow-lg grid grid-cols-1 lg:grid-cols-12 items-stretch">
-              {/* Left Content & Form */}
-              <div className="lg:col-span-7 p-8 flex flex-col gap-6 relative z-10">
-                <div className="flex items-start gap-4">
-                  <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white text-[#1C1917] shrink-0 shadow-sm">
-                    <MailCheck className="w-6 h-6" aria-hidden="true" />
-                  </span>
-                  <div className="flex flex-col gap-1">
-                    <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-white">
-                      {isId ? "Dapatkan Promo Eksklusif" : "Unlock Exclusive Deals"}
-                    </h2>
-                    <p className="text-[14px] leading-[20px] text-white/90">
-                      {isId
-                        ? "Daftar sekarang dan dapatkan diskon hingga 20% untuk pemesanan pertama!"
-                        : "Sign up now and get up to 20% off on your first booking!"}
-                    </p>
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={handleSubscribe}
-                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-xl"
-                >
-                  <input
-                    type="email"
-                    required
-                    value={newsletterEmail}
-                    onChange={(e) => {
-                      setNewsletterEmail(e.target.value);
-                      if (subscribed) setSubscribed(false);
-                    }}
-                    placeholder={isId ? "Masukkan email Anda" : "Enter your email"}
-                    aria-label={isId ? "Masukkan email Anda" : "Enter your email"}
-                    className="flex-1 px-4 py-2 min-h-[44px] rounded bg-white/15 border border-white/35 text-white text-[14px] leading-[20px] placeholder:text-white/75 focus:outline-none focus:border-white focus:ring-1 focus:ring-white"
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center px-6 py-2 min-h-[44px] rounded bg-[#F59E0B] text-[#1C1917] text-[14px] leading-[20px] font-semibold hover:bg-[#FBBF24] transition-colors duration-150 cursor-pointer shrink-0 shadow-sm"
-                  >
-                    {isId ? "Berlangganan" : "Subscribe"}
-                  </button>
-                </form>
-
-                {subscribed && (
-                  <p className="text-[13px] font-medium text-[#F59E0B]">
-                    Thank you for subscribing! Check your inbox for your exclusive welcome offer.
-                  </p>
-                )}
-
-                <div className="flex flex-col gap-2 pt-2 border-t border-white/10 max-w-xl">
-                  <p className="text-[13px] leading-[18px] text-white/75">
-                    Join 25,000+ travelers receiving handpicked flight drops, seasonal resort offers, and member-only promo codes straight to your inbox.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-[16px] text-white/60">
-                    <span>✓ Weekly curated deals</span>
-                    <span>✓ Instant 20% welcome voucher</span>
-                    <span>✓ No spam, unsubscribe anytime</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Luggage Visual */}
-              <div className="lg:col-span-5 relative h-56 lg:h-auto flex items-end justify-end overflow-hidden">
-                <img
-                  src="/images/deals-luggage.png"
-                  alt="Travel luggage and vacation gear"
-                  className="w-full h-full object-cover object-center"
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* How to Book Section */}
-        <section id="how-to-book" className="py-12 bg-white border-t border-[#E7E5E4]/40">
+        <section id="how-to-book" className="py-14 bg-[#FAF9F6] border-t border-[#E7E5E4]/40">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-            <div className="flex flex-col gap-1">
-              <span className="text-[12px] leading-[16px] font-semibold uppercase tracking-wider text-[#B45309]">
-                SIMPLE BOOKING PROCESS
-              </span>
-              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[28px] leading-[34px] tracking-[-0.3px] font-bold text-[#1C1917]">
-                How to Book
-              </h2>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] leading-[16px] font-semibold uppercase tracking-wider text-[#B45309]">
+                  {isId ? "PROSES PEMESANAN MUDAH" : "SIMPLE BOOKING PROCESS"}
+                </span>
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[28px] leading-[34px] tracking-[-0.3px] font-bold text-[#1C1917]">
+                  {isId ? "Cara Booking" : "How to Book"}
+                </h2>
+              </div>
+              <Link
+                href="#home"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#C2410C] text-white text-[13.5px] font-semibold hover:bg-[#9A3412] transition-colors shadow-xs"
+              >
+                <span>{isId ? "Mulai Booking" : "Start Booking"}</span>
+                <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
             </div>
 
-            <div className="rounded-[20px] overflow-hidden shadow-md border border-[#E7E5E4]/60 bg-[#FEF9EC] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-              {/* Left Photo Banner */}
-              <div className="lg:col-span-6 relative min-h-[280px] flex items-center">
-                <img
-                  src={HOW_TO_BOOK_BG}
-                  onError={(e) => {
-                    e.currentTarget.src = "/images/hero2.jpg";
-                  }}
-                  alt="Hiker overlooking an alpine lake and mountain peaks at golden hour"
-                  className="absolute inset-0 w-full h-full object-cover object-right"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#1C1917]/85 via-[#C2410C]/65 to-transparent pointer-events-none" />
-                <div className="relative z-10 p-8 flex flex-col items-start gap-2 max-w-sm">
-                  <span className="italic text-[14px] leading-[20px] text-white/90">
-                    Easy Booking
-                  </span>
-                  <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[28px] leading-[34px] tracking-[-0.3px] font-bold text-white">
-                    Adventure Awaits!
-                  </h3>
-                  <p className="text-[14px] leading-[20px] text-white/90 text-pretty">
-                    Plan and confirm your next getaway in minutes with instant confirmation.
-                  </p>
-                  <Link
-                    href="#home"
-                    className="mt-2 inline-flex items-center justify-center gap-2 px-6 py-2 min-h-[44px] rounded bg-[#F59E0B] text-[#1C1917] text-[14px] leading-[20px] font-semibold hover:bg-[#FBBF24] transition-colors duration-150 shadow-sm"
-                  >
-                    <span>Start Booking</span>
-                    <Navigation className="w-4 h-4 text-[#1C1917]" aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 rounded-[20px] overflow-hidden border border-[#E7E5E4] shadow-sm bg-white">
+              {HOW_TO_BOOK_STEPS.map((step, idx) => {
+                const Icon = step.icon;
+                const isSecondRow = idx >= 2;
+                const textOrderClass =
+                  idx === 0
+                    ? "order-1"
+                    : idx === 1
+                      ? "order-3"
+                      : idx === 2
+                        ? "order-5 lg:order-6"
+                        : "order-7 lg:order-8";
+                const iconOrderClass =
+                  idx === 0
+                    ? "order-2"
+                    : idx === 1
+                      ? "order-4"
+                      : idx === 2
+                        ? "order-6 lg:order-5"
+                        : "order-8 lg:order-7";
 
-              {/* Right 2x2 How to Book Steps */}
-              <div className="lg:col-span-6 p-8 flex flex-col justify-center gap-6">
-                <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-[#1C1917]">
-                  Four Simple Steps
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  {HOW_TO_BOOK_STEPS.map((step) => {
-                    const Icon = step.icon;
-                    return (
-                      <div key={step.title} className="flex items-start gap-4">
-                        <span className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white border border-[#E7E5E4]/60 text-[#B45309] shrink-0 shadow-sm">
-                          <Icon className="w-5 h-5" aria-hidden="true" />
+                return (
+                  <Fragment key={step.number}>
+                    <div
+                      className={`${textOrderClass} bg-white p-6 sm:p-8 min-h-[210px] sm:min-h-[245px] flex flex-col justify-between gap-6 border-b border-r border-[#E7E5E4]/70 ${
+                        isSecondRow ? "lg:border-b-0" : ""
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <span className="text-[12.5px] font-semibold text-[#78716C] tabular-nums block">
+                          {step.number}
                         </span>
-                        <div className="flex flex-col gap-1">
-                          <h4 className="font-[family-name:var(--font-plus-jakarta)] text-[15px] leading-[22px] font-bold text-[#1C1917]">
-                            {step.title}
-                          </h4>
-                          <p className="text-[12px] leading-[16px] text-[#57534E]">
-                            {step.description}
-                          </p>
-                        </div>
+                        <h3 className="font-[family-name:var(--font-plus-jakarta)] text-[17px] sm:text-[20px] leading-[24px] font-bold text-[#1C1917]">
+                          {isId ? step.titleId : step.title}
+                        </h3>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      <p className="text-[13px] sm:text-[13.5px] leading-[20px] text-[#57534E]">
+                        {isId ? step.descriptionId : step.description}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`${iconOrderClass} bg-[#EA580C] p-6 sm:p-8 min-h-[210px] sm:min-h-[245px] flex items-center justify-center border-b border-[#C2410C]/30 ${
+                        isSecondRow ? "lg:border-b-0" : ""
+                      }`}
+                    >
+                      <Icon
+                        className="w-10 h-10 sm:w-11 sm:h-11 text-white stroke-[1.5]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Fragment>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -1217,6 +1155,82 @@ export default function PageClient({
                   </div>
                 </article>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Exclusive Deals Newsletter Banner */}
+        <section id="deals" className="py-12">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative rounded-[20px] overflow-hidden bg-[#1C1917] text-white shadow-lg grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              {/* Left Content & Form */}
+              <div className="lg:col-span-7 p-8 flex flex-col gap-6 relative z-10">
+                <div className="flex items-start gap-4">
+                  <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white text-[#1C1917] shrink-0 shadow-sm">
+                    <MailCheck className="w-6 h-6" aria-hidden="true" />
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-[family-name:var(--font-plus-jakarta)] text-[22px] leading-[28px] tracking-[-0.2px] font-bold text-white">
+                      {isId ? "Dapatkan Promo Eksklusif" : "Unlock Exclusive Deals"}
+                    </h2>
+                    <p className="text-[14px] leading-[20px] text-white/90">
+                      {isId
+                        ? "Daftar sekarang dan dapatkan diskon hingga 20% untuk pemesanan pertama!"
+                        : "Sign up now and get up to 20% off on your first booking!"}
+                    </p>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={handleSubscribe}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-xl"
+                >
+                  <input
+                    type="email"
+                    required
+                    value={newsletterEmail}
+                    onChange={(e) => {
+                      setNewsletterEmail(e.target.value);
+                      if (subscribed) setSubscribed(false);
+                    }}
+                    placeholder={isId ? "Masukkan email Anda" : "Enter your email"}
+                    aria-label={isId ? "Masukkan email Anda" : "Enter your email"}
+                    className="flex-1 px-4 py-2 min-h-[44px] rounded bg-white/15 border border-white/35 text-white text-[14px] leading-[20px] placeholder:text-white/75 focus:outline-none focus:border-white focus:ring-1 focus:ring-white"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center px-6 py-2 min-h-[44px] rounded bg-[#F59E0B] text-[#1C1917] text-[14px] leading-[20px] font-semibold hover:bg-[#FBBF24] transition-colors duration-150 cursor-pointer shrink-0 shadow-sm"
+                  >
+                    {isId ? "Berlangganan" : "Subscribe"}
+                  </button>
+                </form>
+
+                {subscribed && (
+                  <p className="text-[13px] font-medium text-[#F59E0B]">
+                    Thank you for subscribing! Check your inbox for your exclusive welcome offer.
+                  </p>
+                )}
+
+                <div className="flex flex-col gap-2 pt-2 border-t border-white/10 max-w-xl">
+                  <p className="text-[13px] leading-[18px] text-white/75">
+                    Join 25,000+ travelers receiving handpicked flight drops, seasonal resort offers, and member-only promo codes straight to your inbox.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-[16px] text-white/60">
+                    <span>✓ Weekly curated deals</span>
+                    <span>✓ Instant 20% welcome voucher</span>
+                    <span>✓ No spam, unsubscribe anytime</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Luggage Visual */}
+              <div className="lg:col-span-5 relative h-56 lg:h-auto flex items-end justify-end overflow-hidden">
+                <img
+                  src="/images/deals-luggage.png"
+                  alt="Travel luggage and vacation gear"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
             </div>
           </div>
         </section>
