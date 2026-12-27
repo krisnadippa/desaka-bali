@@ -272,58 +272,58 @@ const HOW_TO_BOOK_STEPS = [
 
 const TRAVELER_REVIEWS = [
   {
-    name: "Maya Lin",
-    initials: "ML",
+    name: "Wayan Gio",
+    initials: "WG",
     avatarClass: "bg-[#FEF3C7] text-[#B45309]",
-    trip: "Bali, Indonesia",
-    timeAgo: "2 weeks ago",
-    quote:
-      '"Booked our Bali honeymoon flights and villa through Wanderly. Everything matched the itinerary and support answered within minutes when we shifted our return date."',
-  },
-  {
-    name: "Daniel Brooks",
-    initials: "DB",
-    avatarClass: "bg-[#FFEDD5] text-[#C2410C]",
-    trip: "Santorini, Greece",
+    trip: "Google Maps · Bali",
     timeAgo: "1 month ago",
     quote:
-      '"Zero hidden fees at checkout. Comparing flight times and hotel bundles side-by-side saved us over Rp 5.000.000 on our Santorini trip."',
+      '"Rekomendasi untuk yang cari kendaraan plus driver di Bali, top pelayanannya mantap, kendaraan bersih dan terawat."',
   },
   {
-    name: "Siti Rahma",
-    initials: "SR",
+    name: "Dew dew Cici",
+    initials: "DC",
+    avatarClass: "bg-[#FFEDD5] text-[#C2410C]",
+    trip: "Google Maps · Bali",
+    timeAgo: "1 year ago",
+    quote:
+      '"Mau dengan supir juga oke, ramah-ramah paham wisata Bali, mobil baru-baru dan bersih. Kerennn!"',
+  },
+  {
+    name: "Stevan Purwono",
+    initials: "SP",
     avatarClass: "bg-[#DCFCE7] text-[#15803D]",
-    trip: "Maldives",
-    timeAgo: "3 weeks ago",
+    trip: "Google Maps · Bali",
+    timeAgo: "1 year ago",
     quote:
-      '"Super smooth mobile check-in and instant voucher delivery. Our family of four had a stress-free transfer in the Maldives."',
+      '"Staf-staf ramah, mobil banyak pilihan kisaran 40 lebih ada. Mantap, maju jaya terus bos!"',
   },
   {
-    name: "Andi Darmawan",
-    initials: "AD",
+    name: "Halo Labengki",
+    initials: "HL",
     avatarClass: "bg-[#E0E7FF] text-[#3730A3]",
-    trip: "Bali, Indonesia",
-    timeAgo: "5 days ago",
+    trip: "Google Maps · Bali",
+    timeAgo: "1 year ago",
     quote:
-      '"The car rental with driver was punctual and super comfortable. Easy pickup straight from Ngurah Rai Airport to our resort in Uluwatu."',
+      '"Mobilnya mantap semua, banyak pilihan mobil. Pelayanan ramah."',
   },
   {
-    name: "Rachel Kim",
-    initials: "RK",
+    name: "Ellena Desau",
+    initials: "ED",
     avatarClass: "bg-[#FCE7F3] text-[#9D174D]",
-    trip: "Paris, France",
+    trip: "Google Maps · Bali",
+    timeAgo: "2 years ago",
+    quote:
+      '"Mobilnya baru-baru dan up to date."',
+  },
+  {
+    name: "Yyudaa",
+    initials: "YY",
+    avatarClass: "bg-[#F5F5F4] text-[#1C1917]",
+    trip: "Google Maps · Bali",
     timeAgo: "2 months ago",
     quote:
-      '"Loved how clear the package breakdown was. Our museum passes, hotel, and airport transfer were all organized in one place."',
-  },
-  {
-    name: "Erik Nugroho",
-    initials: "EN",
-    avatarClass: "bg-[#F5F5F4] text-[#1C1917]",
-    trip: "Labuan Bajo, Indonesia",
-    timeAgo: "3 weeks ago",
-    quote:
-      '"Great value for our group trip! Customer support helped us customize a 4-day private boat and island-hopping package without hassle."',
+      '"Pelayanan sangat baik, nyaman untuk perjalanan di Bali."',
   },
 ];
 
