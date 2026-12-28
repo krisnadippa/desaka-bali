@@ -41,11 +41,11 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
 
   const companyInfo = {
     name: "Desaka Bali",
-    address: "Jl. Nuansa Udayana I No.5, Jimbaran, Kec. Kuta Sel.",
+    address: "Jl. Bukit Hijau Gg. Putri No.6, Jimbaran, Kec. Kuta Sel.",
     city: "Kabupaten Badung, Bali 80361",
     website: "www.Desakatravel.com",
-    email: "Desaka.travel@gmail.com",
-    phone: "+62811367008",
+    email: "dewatasaka88bali@gmail.com",
+    phone: "0813000430",
   };
 
   return (
@@ -397,14 +397,8 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
               Payment Information
             </p>
             <p className="font-bold text-slate-800 text-[13.5px]">BCA</p>
-            <p className="font-semibold text-slate-700 text-[13px]">4040619343</p>
-            <p className="text-slate-600 text-[12.5px]">A/N PT. Anugerah Wisata kencana</p>
-            <p className="text-slate-600 text-[12.5px] mt-0.5">Swift code: CENAIDJA</p>
-            <p className="text-slate-500 text-[11.5px] mt-1.5 leading-snug">
-              Kartika plaza street no.89
-              <br />
-              Kuta
-            </p>
+            <p className="font-semibold text-slate-700 text-[13px]">7723.135.259</p>
+            <p className="text-slate-600 text-[12.5px]">A/N Pitrianawati</p>
           </div>
         </div>
       </div>

@@ -84,10 +84,10 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
                 DESAKA RENTAL
               </h1>
               <p className="text-[11.5px] text-slate-500 mt-0.5">
-                Jl. Nuansa Udayana I No.5, Jimbaran, Badung, Bali 80361
+                Jl. Bukit Hijau Gg. Putri No.6, Jimbaran, Kec. Kuta Sel., Kabupaten Badung, Bali 80361
               </p>
               <p className="text-[11.5px] text-slate-500">
-                WhatsApp: +62 811-367-008 • Email: admin@desaka.travel
+                CP / WhatsApp: 0813000430 • Email: dewatasaka88bali@gmail.com
               </p>
             </div>
           </div>
