@@ -404,9 +404,9 @@ export default function PageClient({
           {/* Brand Mark */}
           <Link href="#home" className="inline-flex items-center gap-3 shrink-0">
             <img
-              src="/images/logodesaka.png"
+              src="/images/logobaru.png"
               alt="Desaka"
-              className="w-14 h-14 rounded-lg object-contain shrink-0 block"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain shrink-0 block"
             />
             <span className="font-[family-name:var(--font-plus-jakarta)] text-[24px] leading-none tracking-[-0.3px] font-bold text-[#EA580C] flex items-center">
               Desaka

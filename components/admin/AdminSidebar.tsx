@@ -87,6 +87,7 @@ const navItems: NavItem[] = [
     icon: <BarChart2 size={18} />,
     superAdminOnly: true,
     children: [
+      { label: "Input Pengeluaran", href: "/admin/reports/expenses", icon: <Wallet size={16} /> },
       { label: "Report Semua", href: "/admin/reports", icon: <List size={16} /> },
       { label: "Report Kendaraan", href: "/admin/reports?type=vehicle", icon: <Car size={16} /> },
       { label: "Report Travel", href: "/admin/reports?type=travel", icon: <MapPin size={16} /> },
@@ -221,9 +222,9 @@ function SidebarContent({
         <div className="px-5 h-16 border-b border-slate-200 flex items-center flex-shrink-0">
           <div className="flex items-center gap-3">
             <img
-              src="/images/logodesaka.png"
+              src="/images/logobaru.png"
               alt="Desaka"
-              className="w-10 h-10 rounded-lg object-contain flex-shrink-0"
+              className="w-11 h-11 rounded-full object-contain flex-shrink-0"
             />
             {!collapsed && (
               <div>

@@ -26,8 +26,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/images/logodesaka.png",
-      badge: "/images/logodesaka.png",
+      icon: "/images/logobaru.png",
+      badge: "/images/logobaru.png",
       tag: data.tag || "desaka-notif",
       renotify: true,
       data: { url: data.url || "/admin" },

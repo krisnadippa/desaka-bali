@@ -75,19 +75,19 @@ export default function InvoicePreview({ contractId, data }: InvoicePreviewProps
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b-2 border-slate-800">
           <div className="flex items-center gap-3.5">
             <img
-              src="/images/logodesaka.png"
+              src="/images/logobaru.png"
               alt="Desaka"
-              className="w-20 h-20 object-contain shrink-0"
+              className="w-20 h-20 rounded-full object-contain shrink-0"
             />
             <div>
-              <h1 className="text-[24px] font-black tracking-tight text-[#EA580C]">
-                DESAKA RENTAL
+              <h1 className="text-[24px] font-black tracking-tight text-[#E5B80B]">
+                Desaka Travel
               </h1>
               <p className="text-[11.5px] text-slate-500 mt-0.5">
                 Jl. Bukit Hijau Gg. Putri No.6, Jimbaran, Kec. Kuta Sel., Kabupaten Badung, Bali 80361
               </p>
               <p className="text-[11.5px] text-slate-500">
-                CP / WhatsApp: 0813000430 • Email: dewatasaka88bali@gmail.com
+                Telp. 0813000430 • Email: dewatasaka88bali@gmail.com • www.desakacreation.com
               </p>
             </div>
           </div>

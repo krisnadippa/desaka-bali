@@ -10,6 +10,9 @@ import StatusModal from "@/components/admin/StatusModal";
 import InvoicePrint from "@/components/admin/InvoicePrint";
 import { InvoiceItem, ItemType, PaymentMethod, PaymentType, Invoice, formatRupiah, formatCurrency } from "@/lib/admin-data";
 import {
+  add12HoursToTime,
+  computeBookingOvertimeFee,
+  computeServiceDays,
   extractDriverModeFromDescription,
   extractPlateFromDescription,
   upsertDriverModeInDescription,
@@ -292,18 +295,23 @@ export default function InvoiceForm({
     );
   };
 
-  const syncVehicleDaysFromDates = (startStr: string, endStr: string) => {
+  const syncVehicleDaysFromDates = (
+    startStr: string,
+    endStr: string,
+    modeOverride?: VehicleServiceMode,
+    pickupOverride?: string,
+    returnOverride?: string
+  ) => {
     if (!startStr || !endStr || endStr < startStr) return;
-    const s = new Date(`${startStr}T00:00:00`);
-    const e = new Date(`${endStr}T00:00:00`);
-    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return;
-    const days = Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000));
+    const pTime = pickupOverride ?? pickupTime ?? "09:00";
+    const rTime = returnOverride ?? returnTime ?? "09:00";
     setItems((prev) =>
-      prev.map((it) =>
-        it.type === "Kendaraan"
-          ? { ...it, quantity: days, subtotal: days * (it.price || 0) }
-          : it
-      )
+      prev.map((it) => {
+        if (it.type !== "Kendaraan") return it;
+        const itemMode = modeOverride ?? extractDriverModeFromDescription(it.description);
+        const days = computeServiceDays(startStr, endStr, itemMode, pTime, rTime);
+        return { ...it, quantity: days, subtotal: days * (it.price || 0) };
+      })
     );
   };
 
@@ -662,6 +670,35 @@ export default function InvoiceForm({
                               : mode === "self_drive" && (matchedVeh?.selfDrivePrice || 0) > 0
                                 ? matchedVeh!.selfDrivePrice!
                                 : item.price;
+                          let targetEnd = rentalEndDate || rentalStartDate;
+                          let targetRet = returnTime || pickupTime || "09:00";
+                          if (mode === "with_driver") {
+                            const { time: plus12, crossesMidnight } = add12HoursToTime(pickupTime || "09:00");
+                            targetRet = plus12;
+                            setReturnTime(plus12);
+                            if (rentalStartDate) {
+                              if (crossesMidnight) {
+                                const d = new Date(`${rentalStartDate}T00:00:00`);
+                                d.setDate(d.getDate() + 1);
+                                targetEnd = d.toISOString().split("T")[0];
+                              } else {
+                                targetEnd = rentalStartDate;
+                              }
+                              setRentalEndDate(targetEnd);
+                            }
+                          } else {
+                            targetRet = pickupTime || "09:00";
+                            setReturnTime(targetRet);
+                          }
+                          const nextQty = rentalStartDate
+                            ? computeServiceDays(
+                                rentalStartDate,
+                                targetEnd,
+                                mode,
+                                pickupTime || "09:00",
+                                targetRet
+                              )
+                            : item.quantity;
                           setItems((prev) =>
                             prev.map((it) =>
                               it.id === item.id
@@ -669,7 +706,8 @@ export default function InvoiceForm({
                                     ...it,
                                     description: nextDesc,
                                     price: nextPrice,
-                                    subtotal: it.quantity * nextPrice,
+                                    quantity: nextQty,
+                                    subtotal: nextQty * nextPrice,
                                   }
                                 : it
                             )
@@ -790,11 +828,25 @@ export default function InvoiceForm({
                       value={rentalStartDate}
                       onChange={(val) => {
                         setRentalStartDate(val);
-                        const nextEnd = rentalEndDate && rentalEndDate >= val ? rentalEndDate : val;
-                        if (rentalEndDate && rentalEndDate < val) {
+                        const activeMode = firstVehicleItem
+                          ? extractDriverModeFromDescription(firstVehicleItem.description)
+                          : "self_drive";
+                        let nextEnd = rentalEndDate && rentalEndDate >= val ? rentalEndDate : val;
+                        if (activeMode === "with_driver" && val) {
+                          const { time: plus12, crossesMidnight } = add12HoursToTime(pickupTime || "09:00");
+                          setReturnTime(plus12);
+                          if (crossesMidnight) {
+                            const d = new Date(`${val}T00:00:00`);
+                            d.setDate(d.getDate() + 1);
+                            nextEnd = d.toISOString().split("T")[0];
+                          } else {
+                            nextEnd = val;
+                          }
+                          setRentalEndDate(nextEnd);
+                        } else if (rentalEndDate && rentalEndDate < val) {
                           setRentalEndDate(val);
                         }
-                        syncVehicleDaysFromDates(val, nextEnd);
+                        syncVehicleDaysFromDates(val, nextEnd, activeMode);
                       }}
                       bookedRanges={activeBookedRanges}
                       totalUnits={activeTotalUnits}
@@ -805,7 +857,21 @@ export default function InvoiceForm({
                     label="Jam Pengambilan"
                     type="time"
                     value={pickupTime}
-                    onChange={(e) => setPickupTime(e.target.value || "09:00")}
+                    onChange={(e) => {
+                      const nextVal = e.target.value || "09:00";
+                      setPickupTime(nextVal);
+                      const activeMode = firstVehicleItem
+                        ? extractDriverModeFromDescription(firstVehicleItem.description)
+                        : "self_drive";
+                      let nextRet = returnTime;
+                      if (activeMode === "with_driver") {
+                        nextRet = add12HoursToTime(nextVal).time;
+                        setReturnTime(nextRet);
+                      }
+                      if (rentalStartDate && rentalEndDate) {
+                        syncVehicleDaysFromDates(rentalStartDate, rentalEndDate, activeMode, nextVal, nextRet);
+                      }
+                    }}
                     id="invoice-pickup-time"
                   />
 
@@ -831,9 +897,79 @@ export default function InvoiceForm({
                     label="Jam Pengembalian"
                     type="time"
                     value={returnTime}
-                    onChange={(e) => setReturnTime(e.target.value || "09:00")}
+                    onChange={(e) => {
+                      const nextRet = e.target.value || "09:00";
+                      setReturnTime(nextRet);
+                      if (rentalStartDate && rentalEndDate) {
+                        syncVehicleDaysFromDates(rentalStartDate, rentalEndDate, undefined, undefined, nextRet);
+                      }
+                    }}
                     id="invoice-return-time"
                   />
+
+                  {(() => {
+                    const activeMode = firstVehicleItem
+                      ? extractDriverModeFromDescription(firstVehicleItem.description)
+                      : "self_drive";
+                    const ot = computeBookingOvertimeFee({
+                      startDate: rentalStartDate,
+                      endDate: rentalEndDate || rentalStartDate,
+                      pickupTime: pickupTime || "09:00",
+                      returnTime: returnTime || "09:00",
+                      dailyRate: firstVehicleItem?.price || 0,
+                      serviceMode: activeMode,
+                    });
+                    if (ot.overtimeFee <= 0) return null;
+                    return (
+                      <div className="sm:col-span-2 rounded-xl bg-rose-50 border border-rose-200 p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-rose-700">
+                            Tambahan Waktu ({ot.extraHours} jam): +{formatRupiah(ot.overtimeFee)}
+                          </p>
+                          <p className="text-[11px] text-rose-600">
+                            Jam kembali ({returnTime}) melebihi jam {ot.expectedReturnTime} ({ot.breakdownText}).
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setItems((prev) => {
+                              const exists = prev.some((i) => i.type === "Denda");
+                              if (exists) {
+                                return prev.map((i) =>
+                                  i.type === "Denda"
+                                    ? {
+                                        ...i,
+                                        name: `Tambahan Waktu (${ot.extraHours} jam)`,
+                                        description: ot.breakdownText,
+                                        quantity: 1,
+                                        price: ot.overtimeFee,
+                                        subtotal: ot.overtimeFee,
+                                      }
+                                    : i
+                                );
+                              }
+                              return [
+                                ...prev,
+                                {
+                                  id: `ot-${Date.now()}`,
+                                  type: "Denda",
+                                  name: `Tambahan Waktu (${ot.extraHours} jam)`,
+                                  description: ot.breakdownText,
+                                  quantity: 1,
+                                  price: ot.overtimeFee,
+                                  subtotal: ot.overtimeFee,
+                                },
+                              ];
+                            });
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11.5px] font-semibold hover:bg-rose-700 cursor-pointer"
+                        >
+                          Tambahkan ke Item Denda
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                   <div className="sm:col-span-2">
                     <Input

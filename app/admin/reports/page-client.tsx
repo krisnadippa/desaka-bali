@@ -3,13 +3,35 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Car, Download, Layers, MapPin } from "lucide-react";
+import { Car, Download, Layers, MapPin, PlusCircle, Trash2, Wallet } from "lucide-react";
 import Button from "@/components/admin/Button";
+import Modal from "@/components/admin/Modal";
+import { CurrencyInput } from "@/components/admin/FormFields";
 import { StatusBadge } from "@/components/admin/Badge";
 import { formatRupiah, getInvoiceCollectedRevenue } from "@/lib/admin-data";
 import { extractPlateFromDescription } from "@/lib/vehicle-meta";
 
 type ReportType = "all" | "vehicle" | "travel";
+type OpExpenseCategory = "Gaji" | "Angsuran" | "Sparepart / Service" | "Biaya Lain-lain";
+
+const OP_CATEGORIES: OpExpenseCategory[] = [
+  "Gaji",
+  "Angsuran",
+  "Sparepart / Service",
+  "Biaya Lain-lain",
+];
+
+interface OperationalExpenseRecord {
+  id: string;
+  category: string;
+  title: string;
+  amount: number;
+  date: string | Date;
+  vehicleId?: string | null;
+  vehicleName?: string | null;
+  plateNumber?: string | null;
+  notes?: string | null;
+}
 
 interface FleetVehicle {
   id: string;
@@ -32,10 +54,12 @@ export default function ReportsClient({
   initialInvoices,
   vehicles = [],
   plateByInvoiceMap = {},
+  initialOperationalExpenses = [],
 }: {
   initialInvoices: any[];
   vehicles?: FleetVehicle[];
   plateByInvoiceMap?: Record<string, string>;
+  initialOperationalExpenses?: OperationalExpenseRecord[];
 }) {
   const searchParams = useSearchParams();
   const typeParam = searchParams.get("type");
@@ -59,6 +83,104 @@ export default function ReportsClient({
   const [statusFilter, setStatusFilter] = useState("All");
   const [selectedVehicle, setSelectedVehicle] = useState("all");
   const [selectedPlate, setSelectedPlate] = useState("all");
+
+  // Operational Expenses state
+  const [opExpenses, setOpExpenses] = useState<OperationalExpenseRecord[]>(
+    initialOperationalExpenses
+  );
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expCategory, setExpCategory] = useState<OpExpenseCategory>("Sparepart / Service");
+  const [expTitle, setExpTitle] = useState("");
+  const [expAmount, setExpAmount] = useState<number>(0);
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [expVehicleId, setExpVehicleId] = useState("");
+  const [expPlate, setExpPlate] = useState("");
+  const [expNotes, setExpNotes] = useState("");
+  const [savingExp, setSavingExp] = useState(false);
+
+  const selectedFormVehicle = useMemo(
+    () => vehicles.find((v) => v.id === expVehicleId) || null,
+    [vehicles, expVehicleId]
+  );
+
+  const isVehicleCategory =
+    expCategory === "Angsuran" || expCategory === "Sparepart / Service";
+
+  const handleOpenExpenseModal = () => {
+    const defaultCat: OpExpenseCategory =
+      reportType === "vehicle" ? "Sparepart / Service" : "Gaji";
+    setExpCategory(defaultCat);
+    setExpTitle("");
+    setExpAmount(0);
+    setExpDate(new Date().toISOString().split("T")[0]);
+    if (reportType === "vehicle" && selectedVehicle !== "all" && selectedVehicle !== "__backup__") {
+      const matched = vehicles.find(
+        (v) => v.name.toLowerCase() === selectedVehicle.toLowerCase()
+      );
+      setExpVehicleId(matched?.id || "");
+      setExpPlate(selectedPlate !== "all" ? selectedPlate : "");
+    } else {
+      setExpVehicleId("");
+      setExpPlate("");
+    }
+    setExpNotes("");
+    setExpenseModalOpen(true);
+  };
+
+  const handleSaveExpense = async () => {
+    if (!expTitle.trim()) {
+      alert("Judul / keterangan pengeluaran wajib diisi.");
+      return;
+    }
+    if (!expAmount || expAmount <= 0) {
+      alert("Nominal pengeluaran harus lebih dari 0.");
+      return;
+    }
+    if (isVehicleCategory && !expVehicleId) {
+      alert("Pilih kendaraan terlebih dahulu untuk kategori Angsuran atau Sparepart / Service.");
+      return;
+    }
+    setSavingExp(true);
+    try {
+      const res = await fetch("/api/admin/operational-expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: expCategory,
+          title: expTitle.trim(),
+          amount: expAmount,
+          date: expDate,
+          vehicleId: isVehicleCategory ? expVehicleId : null,
+          vehicleName: isVehicleCategory ? selectedFormVehicle?.name || null : null,
+          plateNumber: isVehicleCategory ? expPlate.trim().toUpperCase() || null : null,
+          notes: expNotes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        alert(json.error || "Gagal menyimpan pengeluaran");
+        return;
+      }
+      setOpExpenses((prev) => [json.item, ...prev]);
+      setExpenseModalOpen(false);
+    } catch {
+      alert("Terjadi kesalahan saat menyimpan pengeluaran.");
+    } finally {
+      setSavingExp(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: string) => {
+    if (!confirm("Hapus catatan pengeluaran ini?")) return;
+    setOpExpenses((prev) => prev.filter((e) => e.id !== id));
+    try {
+      await fetch(`/api/admin/operational-expenses?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    } catch {
+      alert("Gagal menghapus pengeluaran.");
+    }
+  };
 
   const isBackupUnitItem = (item: any) =>
     (item?.description || "").toLowerCase().includes("unit cadangan");
@@ -216,8 +338,59 @@ export default function ReportsClient({
     [reportRows]
   );
 
+  const filteredOpExpenses = useMemo(() => {
+    return opExpenses.filter((exp) => {
+      const d = new Date(exp.date).toISOString().split("T")[0];
+      if (d < dateFrom || d > dateTo) return false;
+      if (reportType === "travel") return false;
+      if (reportType === "vehicle") {
+        const isVehCat =
+          exp.category === "Angsuran" || exp.category === "Sparepart / Service";
+        if (!isVehCat) return false;
+        if (selectedVehicle === "__backup__") return false;
+        if (selectedVehicle !== "all") {
+          if (
+            (exp.vehicleName || "").trim().toLowerCase() !==
+            selectedVehicle.trim().toLowerCase()
+          ) {
+            return false;
+          }
+        }
+        if (selectedPlate !== "all") {
+          if (
+            (exp.plateNumber || "").trim().toUpperCase() !==
+            selectedPlate.trim().toUpperCase()
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+  }, [opExpenses, dateFrom, dateTo, reportType, selectedVehicle, selectedPlate]);
+
+  const opExpenseTotals = useMemo(() => {
+    const totals = {
+      gaji: 0,
+      angsuran: 0,
+      sparepart: 0,
+      lainnya: 0,
+      all: 0,
+    };
+    for (const exp of filteredOpExpenses) {
+      const amt = Number(exp.amount || 0);
+      totals.all += amt;
+      if (exp.category === "Gaji") totals.gaji += amt;
+      else if (exp.category === "Angsuran") totals.angsuran += amt;
+      else if (exp.category === "Sparepart / Service") totals.sparepart += amt;
+      else totals.lainnya += amt;
+    }
+    return totals;
+  }, [filteredOpExpenses]);
+
   const totalRevenue = paidRows.reduce((s, r) => s + r.revenue, 0);
-  const totalExpense = paidRows.reduce((s, r) => s + r.expense, 0);
+  const totalInvoiceExpense = paidRows.reduce((s, r) => s + r.expense, 0);
+  const totalExpense = totalInvoiceExpense + opExpenseTotals.all;
   const netProfit = totalRevenue - totalExpense;
   const profitMargin = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
 
@@ -319,9 +492,16 @@ export default function ReportsClient({
           <h1 className="text-[20px] font-bold text-slate-800">{pageTitle}</h1>
           <p className="text-[13px] text-slate-500 mt-0.5">{pageSubtitle}</p>
         </div>
-        <Button icon={<Download size={15} />} variant="outline" onClick={handleExportPDF}>
-          Export Report (PDF)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/reports/expenses">
+            <Button icon={<PlusCircle size={15} />}>
+              Input Pengeluaran
+            </Button>
+          </Link>
+          <Button icon={<Download size={15} />} variant="outline" onClick={handleExportPDF}>
+            Export Report (PDF)
+          </Button>
+        </div>
       </div>
 
       {/* Tab Navigasi Cepat Report */}
@@ -512,6 +692,67 @@ export default function ReportsClient({
         ))}
       </div>
 
+      {/* Ringkasan Kategori Pengeluaran (Gaji & Lain-lain terpisah, Angsuran & Sparepart per unit) */}
+      {reportType !== "travel" && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Wallet size={15} className="text-orange-600" />
+              <h3 className="text-[13.5px] font-semibold text-slate-800">
+                {reportType === "vehicle"
+                  ? "Rincian Pengeluaran Kendaraan"
+                  : "Rincian Pengeluaran Operasional & Trip"}
+              </h3>
+            </div>
+            <span className="text-[12px] text-slate-500">
+              {filteredOpExpenses.length} catatan pengeluaran
+            </span>
+          </div>
+          <div
+            className={`grid gap-3 ${
+              reportType === "vehicle"
+                ? "grid-cols-1 sm:grid-cols-3"
+                : "grid-cols-2 sm:grid-cols-5"
+            }`}
+          >
+            {reportType === "all" && (
+              <>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Gaji (Terpisah)</p>
+                  <p className="text-[14.5px] font-bold text-slate-800 mt-0.5 tabular-nums">
+                    {formatRupiah(opExpenseTotals.gaji)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Biaya Lain-lain (Terpisah)</p>
+                  <p className="text-[14.5px] font-bold text-slate-800 mt-0.5 tabular-nums">
+                    {formatRupiah(opExpenseTotals.lainnya)}
+                  </p>
+                </div>
+              </>
+            )}
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+              <p className="text-[11px] font-semibold text-amber-700">Angsuran Kendaraan</p>
+              <p className="text-[14.5px] font-bold text-amber-800 mt-0.5 tabular-nums">
+                {formatRupiah(opExpenseTotals.angsuran)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+              <p className="text-[11px] font-semibold text-rose-700">Sparepart / Service</p>
+              <p className="text-[14.5px] font-bold text-rose-800 mt-0.5 tabular-nums">
+                {formatRupiah(opExpenseTotals.sparepart)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-semibold text-slate-500">Biaya Trip Invoice</p>
+              <p className="text-[14.5px] font-bold text-slate-700 mt-0.5 tabular-nums">
+                {formatRupiah(totalInvoiceExpense)}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Monthly Revenue Chart */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 no-print">
         <h3 className="text-[14.5px] font-semibold text-slate-800 mb-5">
@@ -652,6 +893,291 @@ export default function ReportsClient({
           </table>
         </div>
       </div>
+
+      {/* Operational Expense Table */}
+      {reportType !== "travel" && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print:border-none print:shadow-none">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-slate-800">
+                {reportType === "vehicle"
+                  ? "Riwayat Pengeluaran Kendaraan (Angsuran & Sparepart/Service)"
+                  : "Riwayat Pengeluaran Operasional (Gaji, Angsuran, Sparepart & Lain-lain)"}
+              </h3>
+              <p className="text-[12px] text-slate-400">
+                Menampilkan {filteredOpExpenses.length} transaksi sesuai periode &amp; filter aktif
+              </p>
+            </div>
+            <Link href="/admin/reports/expenses" className="no-print">
+              <Button
+                size="sm"
+                icon={<PlusCircle size={14} />}
+              >
+                Tambah
+              </Button>
+            </Link>
+          </div>
+          <div className="overflow-x-auto hide-scrollbar">
+            <table className="w-full">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  {[
+                    "Tanggal",
+                    "Kategori",
+                    "Keterangan",
+                    "Kendaraan / DK",
+                    "Nominal",
+                    "Catatan",
+                  ].map((h) => (
+                    <th
+                      key={h}
+                      className="text-left px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap"
+                    >
+                      {h}
+                    </th>
+                  ))}
+                  <th className="text-right px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 no-print">
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredOpExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-[13px] text-slate-400">
+                      Belum ada pengeluaran operasional pada periode &amp; filter ini.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredOpExpenses.map((exp) => {
+                    const expDateStr = new Date(exp.date).toISOString().split("T")[0];
+                    const catBadge =
+                      exp.category === "Gaji"
+                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                        : exp.category === "Angsuran"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : exp.category === "Sparepart / Service"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-slate-100 text-slate-700 border-slate-200";
+                    return (
+                      <tr key={exp.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-3 py-2.5 text-[11.5px] text-slate-500 whitespace-nowrap">
+                          {expDateStr}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span
+                            className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${catBadge}`}
+                          >
+                            {exp.category}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-[12px] font-medium text-slate-800">
+                          {exp.title}
+                        </td>
+                        <td className="px-3 py-2.5 text-[11.5px] text-slate-600 whitespace-nowrap">
+                          {exp.vehicleName ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-medium text-slate-700">{exp.vehicleName}</span>
+                              {exp.plateNumber && (
+                                <span className="text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                                  {exp.plateNumber}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">Umum (Terpisah)</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-[12px] font-bold text-rose-600 whitespace-nowrap tabular-nums">
+                          {formatRupiah(exp.amount).replace(",00", "")}
+                        </td>
+                        <td className="px-3 py-2.5 text-[11.5px] text-slate-500 max-w-[180px] truncate">
+                          {exp.notes || "—"}
+                        </td>
+                        <td className="px-3 py-2.5 text-right no-print">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExpense(exp.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Hapus pengeluaran"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Input Pengeluaran */}
+      <Modal
+        isOpen={expenseModalOpen}
+        onClose={() => setExpenseModalOpen(false)}
+        title="Input Pengeluaran Operasional"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-[12.5px] font-semibold text-slate-700 mb-1.5">
+              Kategori Pengeluaran
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {OP_CATEGORIES.map((cat) => {
+                const active = expCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setExpCategory(cat)}
+                    className={`px-3 py-2 rounded-xl border text-[12.5px] font-semibold text-left transition-all cursor-pointer ${
+                      active
+                        ? "border-orange-500 bg-orange-50 text-orange-700 ring-1 ring-orange-500"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1.5">
+              {isVehicleCategory
+                ? "Terhubung ke kendaraan & plat DK sehingga terakumulasi di Report Kendaraan."
+                : "Tercatat terpisah di pengeluaran umum (tidak masuk ke biaya per unit kendaraan)."}
+            </p>
+          </div>
+
+          {isVehicleCategory && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-orange-50/50 border border-orange-100">
+              <div>
+                <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+                  Pilih Kendaraan *
+                </label>
+                <select
+                  value={expVehicleId}
+                  onChange={(e) => {
+                    setExpVehicleId(e.target.value);
+                    setExpPlate("");
+                  }}
+                  className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                >
+                  <option value="">-- Pilih Kendaraan --</option>
+                  {vehicles.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+                  Plat Nomor (DK)
+                </label>
+                {selectedFormVehicle &&
+                (selectedFormVehicle.plateNumbers || []).length > 0 ? (
+                  <select
+                    value={expPlate}
+                    onChange={(e) => setExpPlate(e.target.value)}
+                    className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  >
+                    <option value="">Semua / Umum Unit Ini</option>
+                    {(selectedFormVehicle.plateNumbers || []).map((plate, i) => (
+                      <option key={`${plate}-${i}`} value={plate}>
+                        {plate}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={expPlate}
+                    onChange={(e) => setExpPlate(e.target.value.toUpperCase())}
+                    placeholder="Contoh: DK 1234 AB"
+                    className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+              Keterangan / Judul Pengeluaran *
+            </label>
+            <input
+              type="text"
+              value={expTitle}
+              onChange={(e) => setExpTitle(e.target.value)}
+              placeholder={
+                expCategory === "Gaji"
+                  ? "Contoh: Gaji Driver & Admin Desember"
+                  : expCategory === "Angsuran"
+                    ? "Contoh: Cicilan Leasing Bulan ke-12"
+                    : expCategory === "Sparepart / Service"
+                      ? "Contoh: Ganti Oli & Kampas Rem"
+                      : "Contoh: Biaya Listrik Kantor & WiFi"
+              }
+              className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-none focus:border-orange-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <CurrencyInput
+              label="Nominal (Rp) *"
+              value={expAmount}
+              onChange={setExpAmount}
+            />
+            <div>
+              <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+                Tanggal *
+              </label>
+              <input
+                type="date"
+                value={expDate}
+                onChange={(e) => setExpDate(e.target.value)}
+                className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-none focus:border-orange-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12.5px] font-semibold text-slate-700 mb-1">
+              Catatan (Opsional)
+            </label>
+            <textarea
+              rows={2}
+              value={expNotes}
+              onChange={(e) => setExpNotes(e.target.value)}
+              placeholder="Detail tambahan, nama bengkel, atau no. kwitansi..."
+              className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-none focus:border-orange-500"
+            />
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <Button
+              className="flex-1"
+              onClick={handleSaveExpense}
+              disabled={savingExp}
+            >
+              {savingExp ? "Menyimpan..." : "Simpan Pengeluaran"}
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => setExpenseModalOpen(false)}
+              disabled={savingExp}
+            >
+              Batal
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <style jsx global>{`
         @media print {

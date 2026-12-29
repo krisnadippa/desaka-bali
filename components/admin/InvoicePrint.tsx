@@ -40,12 +40,12 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
       : "border-slate-400 text-slate-500";
 
   const companyInfo = {
-    name: "Desaka Bali",
+    name: "Desaka Travel",
     address: "Jl. Bukit Hijau Gg. Putri No.6, Jimbaran, Kec. Kuta Sel.",
     city: "Kabupaten Badung, Bali 80361",
-    website: "www.Desakatravel.com",
+    website: "www.desakacreation.com",
     email: "dewatasaka88bali@gmail.com",
-    phone: "0813000430",
+    phone: "Telp. 0813000430",
   };
 
   return (
@@ -89,12 +89,12 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
       <div className="flex items-start justify-between pb-6 border-b-2 border-slate-800 mb-6">
         <div className="flex items-center gap-4">
           <img
-            src="/images/logodesaka.png"
+            src="/images/logobaru.png"
             alt="Desaka"
-            className="w-20 h-20 object-contain flex-shrink-0"
+            className="w-20 h-20 rounded-full object-contain flex-shrink-0"
           />
           <div>
-            <h1 className="text-[24px] font-black text-[#EA580C] leading-tight tracking-tight">
+            <h1 className="text-[24px] font-black text-[#E5B80B] leading-tight tracking-tight">
               {companyInfo.name}
             </h1>
             <p className="text-[11.5px] text-slate-500 mt-1">{companyInfo.address}</p>

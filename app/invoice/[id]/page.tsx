@@ -52,9 +52,9 @@ export default function PublicInvoiceDetailPage() {
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-3">
             <img
-              src="/images/logodesaka.png"
+              src="/images/logobaru.png"
               alt="Desaka"
-              className="w-9 h-9 rounded-lg object-contain shrink-0"
+              className="w-11 h-11 rounded-full object-contain shrink-0"
             />
             <div>
               <h1 className="text-base font-bold text-slate-900">

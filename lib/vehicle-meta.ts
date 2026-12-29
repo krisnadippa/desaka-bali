@@ -280,6 +280,9 @@ export function computeBookingOvertimeFee(params: {
     if (!crossesMidnight) {
       if (rMins > expMins) {
         extraHours = Math.ceil((rMins - expMins) / 60);
+      } else if (rMins < pMins) {
+        // Lewat tengah malam (mis. jam 00:00 / 01:00 setelah batas 21:00)
+        extraHours = Math.ceil((24 * 60 - expMins + rMins) / 60);
       }
     } else if (endDate && endDate > startDate && rMins > expMins && rMins < pMins) {
       extraHours = Math.ceil((rMins - expMins) / 60);

@@ -140,9 +140,9 @@ function CustomerSignContent() {
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src="/images/logodesaka.png"
+              src="/images/logobaru.png"
               alt="Desaka"
-              className="w-16 h-16 rounded-lg object-contain shrink-0"
+              className="w-16 h-16 rounded-full object-contain shrink-0"
             />
             <div>
               <h1 className="text-xl font-bold text-slate-900">

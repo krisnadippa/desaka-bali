@@ -7,7 +7,7 @@ import ReportsClient from "./page-client";
 export const dynamic = "force-dynamic"; // sync local invoices
 
 export default async function ReportsPage() {
-  const [invoices, vehiclesRaw, contractsRes] = await Promise.all([
+  const [invoices, vehiclesRaw, contractsRes, operationalExpenses] = await Promise.all([
     prisma.invoice.findMany({
       orderBy: { createdAt: "desc" },
       include: { items: true, expenses: true },
@@ -17,6 +17,14 @@ export default async function ReportsPage() {
       select: { id: true, name: true, type: true, priceSettings: true },
     }),
     listContracts({ all: true }),
+    (prisma as any).operationalExpense
+      ? (prisma as any).operationalExpense.findMany({
+          orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        })
+      : prisma.$queryRaw`
+          SELECT * FROM "OperationalExpense"
+          ORDER BY "date" DESC, "createdAt" DESC
+        `,
   ]);
 
   const vehicles = vehiclesRaw.map((v: any) => ({
@@ -40,6 +48,7 @@ export default async function ReportsPage() {
         initialInvoices={invoices}
         vehicles={vehicles}
         plateByInvoiceMap={plateByInvoiceMap}
+        initialOperationalExpenses={operationalExpenses}
       />
     </Suspense>
   );

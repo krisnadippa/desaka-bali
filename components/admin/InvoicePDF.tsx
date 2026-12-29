@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
   companyName: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#EA580C',
+    color: '#E5B80B',
     marginBottom: 4,
   },
   companyDetails: {
@@ -268,12 +268,12 @@ export default function InvoicePDF({ invoice, showExpense = false }: InvoicePDFP
   };
 
   const companyInfo = {
-    name: "Desaka Bali",
+    name: "Desaka Travel",
     address: "Jl. Bukit Hijau Gg. Putri No.6, Jimbaran, Kec. Kuta Sel.",
     city: "Kabupaten Badung, Bali 80361",
-    website: "www.Desakatravel.com",
+    website: "www.desakacreation.com",
     email: "dewatasaka88bali@gmail.com",
-    phone: "0813000430",
+    phone: "Telp. 0813000430",
   };
 
   return (
@@ -282,7 +282,7 @@ export default function InvoicePDF({ invoice, showExpense = false }: InvoicePDFP
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Image src="/images/logodesaka.png" style={styles.logo} />
+            <Image src="/images/logobaru.png" style={styles.logo} />
             <View>
               <Text style={styles.companyName}>{companyInfo.name}</Text>
               <Text style={styles.companyDetails}>{companyInfo.address}</Text>

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { PublicFooter, PublicNavbar } from "@/components/PublicShell";
 import DatePickerField from "@/components/DatePickerField";
+import MapPinPicker from "@/components/MapPinPicker";
 import VehicleAvailabilityCalendar, {
   type BookedDateRange,
 } from "@/components/VehicleAvailabilityCalendar";
@@ -102,17 +103,6 @@ export default function KendaraanDetailClient({
   const [deliveryLocation, setDeliveryLocation] = useState("");
   const [mapsUrl, setMapsUrl] = useState("");
 
-  // Step 2: Tanggal & Jam Sewa
-  const [startDate, setStartDate] = useState(initialStartDate || "");
-  const [pickupTime, setPickupTime] = useState("09:00");
-  const [endDate, setEndDate] = useState(initialEndDate || "");
-  const [returnTime, setReturnTime] = useState("09:00");
-  const [notes, setNotes] = useState("");
-
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [confirmedCode, setConfirmedCode] = useState("");
-
   const totalUnits = Math.max(1, Number(vehicle.totalUnits || 1));
   const { discountPct } = useMemo(() => getVehicleDisplaySummary(vehicle), [vehicle]);
   const hasDiscount = discountPct > 0;
@@ -120,9 +110,23 @@ export default function KendaraanDetailClient({
     () => getVehicleModePrices(vehicle),
     [vehicle]
   );
-  const [serviceMode, setServiceMode] = useState<VehicleServiceMode>(() =>
-    selfDrivePrice > 0 ? "self_drive" : withDriverPrice > 0 ? "with_driver" : "self_drive"
+  const initialMode: VehicleServiceMode =
+    selfDrivePrice > 0 ? "self_drive" : withDriverPrice > 0 ? "with_driver" : "self_drive";
+
+  // Step 2: Tanggal & Jam Sewa
+  const [startDate, setStartDate] = useState(initialStartDate || "");
+  const [pickupTime, setPickupTime] = useState("09:00");
+  const [endDate, setEndDate] = useState(initialEndDate || "");
+  const [returnTime, setReturnTime] = useState(() =>
+    initialMode === "with_driver" ? add12HoursToTime("09:00").time : "09:00"
   );
+  const [notes, setNotes] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [confirmedCode, setConfirmedCode] = useState("");
+
+  const [serviceMode, setServiceMode] = useState<VehicleServiceMode>(initialMode);
   const handleServiceModeChange = (mode: VehicleServiceMode) => {
     setServiceMode(mode);
     if (mode === "with_driver") {
@@ -184,17 +188,30 @@ export default function KendaraanDetailClient({
 
   const applyStartDate = (nextStart: string, nextEnd?: string) => {
     setStartDate(nextStart);
-    if (nextEnd !== undefined) {
-      setEndDate(nextEnd);
-    } else if (endDate && nextStart && endDate < nextStart) {
-      setEndDate("");
-    }
+    let effectivePickup = pickupTime;
     if (nextStart) {
       const { earliestPickupTime } = getDateTimeConstraints(bookedRanges, totalUnits, nextStart);
       if (earliestPickupTime && pickupTime < earliestPickupTime) {
-        const validSlot = TIME_SLOTS.find((t) => t >= earliestPickupTime) || earliestPickupTime;
-        setPickupTime(validSlot);
+        effectivePickup = TIME_SLOTS.find((t) => t >= earliestPickupTime) || earliestPickupTime;
+        setPickupTime(effectivePickup);
+        if (serviceMode === "with_driver") {
+          setReturnTime(add12HoursToTime(effectivePickup).time);
+        }
       }
+    }
+    if (nextEnd !== undefined) {
+      setEndDate(nextEnd);
+    } else if (serviceMode === "with_driver" && nextStart && (!endDate || endDate < nextStart)) {
+      const { crossesMidnight } = add12HoursToTime(effectivePickup);
+      if (crossesMidnight) {
+        const d = new Date(`${nextStart}T00:00:00`);
+        d.setDate(d.getDate() + 1);
+        setEndDate(d.toISOString().split("T")[0]);
+      } else {
+        setEndDate(nextStart);
+      }
+    } else if (endDate && nextStart && endDate < nextStart) {
+      setEndDate("");
     }
   };
 
@@ -579,18 +596,15 @@ export default function KendaraanDetailClient({
                     </div>
                   </label>
 
-                  <label className="flex flex-col gap-1">
-                    <span className="text-[12px] font-semibold text-[#1C1917]">
-                      Link Google Maps Pengiriman (Opsional)
-                    </span>
-                    <input
-                      type="url"
-                      value={mapsUrl}
-                      onChange={(e) => setMapsUrl(e.target.value)}
-                      placeholder="https://maps.app.goo.gl/... atau https://maps.google.com/..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E7E5E4] text-[13px] focus:outline-none focus:border-[#C2410C]"
-                    />
-                  </label>
+                  <MapPinPicker
+                    mapsUrl={mapsUrl}
+                    onChangeMapsUrl={setMapsUrl}
+                    onSuggestAddress={(addr) => {
+                      if (!deliveryLocation.trim()) {
+                        setDeliveryLocation(addr);
+                      }
+                    }}
+                  />
                 </div>
 
                 {/* Step 2: Tanggal & Jam Sewa */}

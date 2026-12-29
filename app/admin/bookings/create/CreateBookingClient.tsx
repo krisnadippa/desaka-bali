@@ -10,7 +10,11 @@ import DatePickerField from "@/components/DatePickerField";
 import { useToast } from "@/components/admin/Toast";
 import { formatRupiah } from "@/lib/admin-data";
 import { getMinRemainingWithTime } from "@/lib/rental-availability";
-import { add12HoursToTime, computeServiceDays } from "@/lib/vehicle-meta";
+import {
+  add12HoursToTime,
+  computeBookingOvertimeFee,
+  computeServiceDays,
+} from "@/lib/vehicle-meta";
 import type { BookingRecord } from "@/lib/booking-storage";
 import type { BookingVehicleOption } from "./page";
 
@@ -89,7 +93,20 @@ export default function CreateBookingClient({
     () => computeServiceDays(startDate, endDate, serviceMode, pickupTime, returnTime),
     [startDate, endDate, serviceMode, pickupTime, returnTime]
   );
-  const totalPrice = dailyRate * durationDays;
+  const baseTotal = dailyRate * durationDays;
+  const overtime = useMemo(
+    () =>
+      computeBookingOvertimeFee({
+        startDate,
+        endDate: endDate && endDate >= startDate ? endDate : startDate,
+        pickupTime: pickupTime || "09:00",
+        returnTime: returnTime || "09:00",
+        dailyRate,
+        serviceMode,
+      }),
+    [startDate, endDate, pickupTime, returnTime, dailyRate, serviceMode]
+  );
+  const totalPrice = baseTotal + overtime.overtimeFee;
 
   const totalUnits = selectedVehicle?.totalUnits || 1;
   const bookedRanges = selectedVehicle?.bookedRanges || [];
@@ -110,8 +127,17 @@ export default function CreateBookingClient({
     if (!found) return;
     setVehicleId(found.id);
     setVehicleName(found.name);
+    let nextMode = serviceMode;
+    if (found.selfDrivePrice <= 0 && found.withDriverPrice > 0) {
+      nextMode = "with_driver";
+      setServiceMode("with_driver");
+      setReturnTime(add12HoursToTime(pickupTime || "09:00").time);
+      if (!isEdit && startDate && (!endDate || endDate < startDate)) {
+        setEndDate(startDate);
+      }
+    }
     const nextRate =
-      serviceMode === "with_driver" && found.withDriverPrice > 0
+      nextMode === "with_driver" && found.withDriverPrice > 0
         ? found.withDriverPrice
         : found.selfDrivePrice > 0
           ? found.selfDrivePrice
@@ -397,7 +423,21 @@ export default function CreateBookingClient({
                   value={startDate}
                   onChange={(val) => {
                     setStartDate(val);
-                    if (endDate && val && endDate < val) setEndDate(val);
+                    if (serviceMode === "with_driver" && val) {
+                      const { time: nextRet, crossesMidnight } = add12HoursToTime(pickupTime || "09:00");
+                      setReturnTime(nextRet);
+                      if (!endDate || endDate < val) {
+                        if (crossesMidnight) {
+                          const d = new Date(`${val}T00:00:00`);
+                          d.setDate(d.getDate() + 1);
+                          setEndDate(d.toISOString().split("T")[0]);
+                        } else {
+                          setEndDate(val);
+                        }
+                      }
+                    } else if (endDate && val && endDate < val) {
+                      setEndDate(val);
+                    }
                   }}
                   bookedRanges={bookedRanges}
                   totalUnits={totalUnits}
@@ -456,8 +496,29 @@ export default function CreateBookingClient({
             <div className="space-y-2 pt-2 border-t border-slate-100 text-[13px]">
               <div className="flex justify-between text-slate-500">
                 <span>Durasi Sewa</span>
-                <span className="font-semibold text-slate-800">{durationDays} hari</span>
+                <span className="font-semibold text-slate-800">
+                  {serviceMode === "with_driver"
+                    ? `${durationDays} hari (${durationDays * 12} jam • 12 jam/hari)`
+                    : `${durationDays} hari`}
+                </span>
               </div>
+              {overtime.overtimeFee > 0 && (
+                <>
+                  <div className="flex justify-between text-slate-500">
+                    <span>Biaya Sewa Dasar</span>
+                    <span className="font-medium text-slate-700">{formatRupiah(baseTotal)}</span>
+                  </div>
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 space-y-0.5">
+                    <div className="flex justify-between text-[12.5px] font-semibold text-rose-700">
+                      <span>Tambahan Waktu ({overtime.extraHours} jam)</span>
+                      <span>+{formatRupiah(overtime.overtimeFee)}</span>
+                    </div>
+                    <p className="text-[11px] text-rose-600 leading-snug">
+                      Jam kembali ({returnTime}) melebihi jam {overtime.expectedReturnTime} ({overtime.breakdownText}).
+                    </p>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between pt-2 border-t border-slate-100">
                 <span className="font-bold text-slate-800">Estimasi Total</span>
                 <span className="text-[16px] font-bold text-[#EA580C]">

@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     siteName: "Desaka Travel",
     images: [
       {
-        url: "/images/logodesaka.png",
+        url: "/images/logobaru.png",
         width: 500,
         height: 500,
         alt: "Desaka Travel",
@@ -54,16 +54,16 @@ export const metadata: Metadata = {
     title: "Desaka Travel — Your Journey, Our Passion",
     description:
       "Desaka Travel menyediakan layanan tour dan travel, paket wisata, transportasi, dan akomodasi terpercaya untuk wisatawan lokal maupun internasional.",
-    images: ["/images/logodesaka.png"],
+    images: ["/images/logobaru.png"],
   },
   icons: {
     icon: [
-      { url: "/images/logodesaka.png?v=2", type: "image/png" },
-      { url: "/icon.png?v=2", type: "image/png" },
-      { url: "/favicon.ico?v=2" },
+      { url: "/images/logobaru.png?v=4", type: "image/png" },
+      { url: "/icon.png?v=4", type: "image/png" },
+      { url: "/favicon.ico?v=4" },
     ],
-    shortcut: "/images/logodesaka.png?v=2",
-    apple: "/apple-touch-icon.png?v=3",
+    shortcut: "/images/logobaru.png?v=4",
+    apple: "/apple-touch-icon.png?v=4",
   },
   manifest: "/site.webmanifest",
 };

@@ -61,6 +61,20 @@ model Expense {
   invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 }
 
+model OperationalExpense {
+  id          String   @id @default(cuid())
+  category    String   // "Gaji" | "Angsuran" | "Sparepart / Service" | "Biaya Lain-lain"
+  title       String
+  amount      Float
+  date        DateTime
+  vehicleId   String?
+  vehicleName String?
+  plateNumber String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
 model TourPackage {
   id            String   @id @default(cuid())
   name          String
