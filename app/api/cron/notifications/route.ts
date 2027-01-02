@@ -63,26 +63,99 @@ export async function GET(request: NextRequest) {
     ]);
 
     let dispatchedCount = 0;
+    const contractInvSet = new Set<string>();
 
-    // 1. Pengantaran unit hari ini (<= 60 menit lagi atau sudah masuk jam antar hari ini)
-    for (const b of bookings) {
-      if (b.status !== "Approved" || b.startDate !== today) continue;
-      const pickupMs = toBaliMs(b.startDate, b.pickupTime || "09:00");
-      if (Number.isNaN(pickupMs)) continue;
-      const diffMins = Math.round((pickupMs - nowMs) / 60000);
-      if (diffMins <= 60 && diffMins >= -120) {
-        const key = `deliver-bk:${b.id}:${today}`;
-        if (!(await hasPushBeenDispatched(key))) {
+    const sendDeliveryReminder = async ({
+      dedupId,
+      vehicleName,
+      plate,
+      customerName,
+      startTime,
+      location,
+      url,
+      diffMins,
+    }: {
+      dedupId: string;
+      vehicleName: string;
+      plate?: string;
+      customerName: string;
+      startTime: string;
+      location: string;
+      url: string;
+      diffMins: number;
+    }) => {
+      const plateText = plate ? ` (${plate})` : "";
+      // H-1 jam (31 s/d 60 menit sebelum pengantaran)
+      if (diffMins <= 60 && diffMins > 30) {
+        const key60 = `deliver-h60:${dedupId}:${today}`;
+        if (!(await hasPushBeenDispatched(key60))) {
           await sendPushToRoles(["admin", "runner", "superadmin"], {
-            title: "Jadwal Pengantaran Unit",
-            body: `${b.vehicleName} untuk ${b.customerName} jam ${b.pickupTime || "09:00"} (${b.deliveryLocation})`,
-            url: "/admin/bookings",
-            tag: key,
+            title: "Pengingat Antar H-1 Jam",
+            body: `${vehicleName}${plateText} • ${customerName} jam ${startTime} (${location})`,
+            url,
+            tag: key60,
           });
-          await markPushDispatched(key);
+          await markPushDispatched(key60);
           dispatchedCount++;
         }
       }
+      // H-30 menit (30 menit sebelum s/d 15 menit melewati jam antar)
+      if (diffMins <= 30 && diffMins >= -15) {
+        const key30 = `deliver-h30:${dedupId}:${today}`;
+        if (!(await hasPushBeenDispatched(key30))) {
+          await sendPushToRoles(["admin", "runner", "superadmin"], {
+            title: "Pengingat Antar H-30 Menit!",
+            body: `Segera antar ${vehicleName}${plateText} untuk ${customerName} jam ${startTime} (${location})`,
+            url,
+            tag: key30,
+          });
+          await markPushDispatched(key30);
+          dispatchedCount++;
+        }
+      }
+    };
+
+    // 1a. Pengantaran unit dari Agreement/Contract hari ini (belum ditandatangani / belum dikirim)
+    for (const c of contracts) {
+      const d = c.data;
+      if (d.invoiceNumber) {
+        contractInvSet.add(d.invoiceNumber.toLowerCase());
+      }
+      if (d.cancelled || d.returned || d.startDate !== today) continue;
+      if (d.signatureRenter && String(d.signatureRenter).trim()) continue;
+      const startTime = d.startTime || "09:00";
+      const pickupMs = toBaliMs(d.startDate, startTime);
+      if (Number.isNaN(pickupMs)) continue;
+      const diffMins = Math.round((pickupMs - nowMs) / 60000);
+      await sendDeliveryReminder({
+        dedupId: `agr-${c.id}`,
+        vehicleName: d.vehicleName || "Kendaraan",
+        plate: d.policeNumber || "",
+        customerName: d.renterName || "Customer",
+        startTime,
+        location: d.deliveryLocation || d.address || "Sesuai kesepakatan",
+        url: "/admin/agreement/schedule",
+        diffMins,
+      });
+    }
+
+    // 1b. Pengantaran unit dari Booking Approved hari ini (yang belum punya Agreement)
+    for (const b of bookings) {
+      if (b.status !== "Approved" || b.startDate !== today) continue;
+      if (b.invoiceNumber && contractInvSet.has(b.invoiceNumber.toLowerCase())) continue;
+      const startTime = b.pickupTime || "09:00";
+      const pickupMs = toBaliMs(b.startDate, startTime);
+      if (Number.isNaN(pickupMs)) continue;
+      const diffMins = Math.round((pickupMs - nowMs) / 60000);
+      await sendDeliveryReminder({
+        dedupId: `bk-${b.id}`,
+        vehicleName: b.vehicleName || "Kendaraan",
+        customerName: b.customerName || "Customer",
+        startTime,
+        location: b.deliveryLocation || "Sesuai kesepakatan",
+        url: "/admin/bookings/schedule",
+        diffMins,
+      });
     }
 
     // 2. Pengembalian jatuh tempo (<= 60 menit lagi) & Terlambat kembali

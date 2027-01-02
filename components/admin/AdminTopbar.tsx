@@ -92,6 +92,15 @@ export default function AdminTopbar({
   }, [fetchNotifications, pathname]);
 
   useEffect(() => {
+    const triggerCronCheck = () => {
+      fetch("/api/cron/notifications").catch(() => {});
+    };
+    triggerCronCheck();
+    const timer = setInterval(triggerCronCheck, 5 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setNotifOpen(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -157,13 +157,7 @@ export default function ScheduleClient({
   const { showToast } = useToast();
   const [entries, setEntries] = useState<ScheduleEntry[]>(initialEntries);
   const [windowStart, setWindowStart] = useState<string>(todayDate);
-  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(14);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 640) {
-      setRangeDays(7);
-    }
-  }, []);
+  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(7);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [onlyBooked, setOnlyBooked] = useState<boolean>(true);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
@@ -328,7 +322,9 @@ export default function ScheduleClient({
 
   const summary = useMemo(() => {
     const pickupToday = entries.filter(
-      (e) => e.startDate === todayDate && e.status !== "returned"
+      (e) =>
+        e.startDate === todayDate &&
+        (e.status === "to_deliver" || e.status === "with_driver" || e.status === "pending")
     ).length;
     const returnToday = entries.filter(
       (e) => e.endDate === todayDate && e.status !== "returned"
@@ -409,27 +405,57 @@ export default function ScheduleClient({
 
       {/* Ringkasan Hari Ini */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter((prev) => (prev === "to_deliver" ? "all" : "to_deliver"))
+          }
+          className={`bg-white border rounded-xl p-4 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+            statusFilter === "to_deliver"
+              ? "border-orange-400 ring-2 ring-orange-500/20"
+              : "border-slate-200 hover:border-slate-300"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
             <CalendarDays size={20} />
           </div>
           <div>
             <p className="text-[12px] text-slate-500">Jadwal Antar Hari Ini</p>
             <p className="text-[20px] font-bold text-slate-800">{summary.pickupToday} unit</p>
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter((prev) => (prev === "to_pickup" ? "all" : "to_pickup"))
+          }
+          className={`bg-white border rounded-xl p-4 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+            statusFilter === "to_pickup"
+              ? "border-teal-400 ring-2 ring-teal-500/20"
+              : "border-slate-200 hover:border-slate-300"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
             <Clock size={20} />
           </div>
           <div>
             <p className="text-[12px] text-slate-500">Jadwal Kembali Hari Ini</p>
             <p className="text-[20px] font-bold text-slate-800">{summary.returnToday} unit</p>
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter((prev) => (prev === "overdue" ? "all" : "overdue"))
+          }
+          className={`bg-white border rounded-xl p-4 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+            statusFilter === "overdue"
+              ? "border-red-400 ring-2 ring-red-500/20"
+              : "border-slate-200 hover:border-slate-300"
+          }`}
+        >
           <div className="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
             <AlertTriangle size={20} />
           </div>
@@ -437,7 +463,7 @@ export default function ScheduleClient({
             <p className="text-[12px] text-slate-500">Terlambat Kembali</p>
             <p className="text-[20px] font-bold text-red-600">{summary.overdueCount} unit</p>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Toolbar Navigasi & Filter */}
