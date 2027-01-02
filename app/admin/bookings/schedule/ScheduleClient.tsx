@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -157,7 +157,13 @@ export default function ScheduleClient({
   const { showToast } = useToast();
   const [entries, setEntries] = useState<ScheduleEntry[]>(initialEntries);
   const [windowStart, setWindowStart] = useState<string>(todayDate);
-  const [rangeDays, setRangeDays] = useState<14 | 30>(14);
+  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(14);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setRangeDays(7);
+    }
+  }, []);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [onlyBooked, setOnlyBooked] = useState<boolean>(true);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
@@ -528,6 +534,17 @@ export default function ScheduleClient({
             <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 type="button"
+                onClick={() => setRangeDays(7)}
+                className={`px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors ${
+                  rangeDays === 7
+                    ? "bg-white text-slate-800 shadow-sm"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                7 Hari
+              </button>
+              <button
+                type="button"
                 onClick={() => setRangeDays(14)}
                 className={`px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors ${
                   rangeDays === 14
@@ -596,7 +613,15 @@ export default function ScheduleClient({
           {/* Legend */}
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
             {(
-              ["to_deliver", "with_driver", "active", "pending", "overdue", "returned"] as ScheduleEntry["status"][]
+              [
+                "to_deliver",
+                "to_pickup",
+                "with_driver",
+                "active",
+                "pending",
+                "overdue",
+                "returned",
+              ] as ScheduleEntry["status"][]
             ).map(
               (key) => (
                 <span key={key} className="inline-flex items-center gap-1.5">
@@ -612,10 +637,15 @@ export default function ScheduleClient({
       {/* Kalender Timeline Per Kendaraan */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <div style={{ minWidth: rangeDays === 30 ? "1380px" : "920px" }}>
+          <div
+            style={{
+              minWidth:
+                rangeDays === 30 ? "1380px" : rangeDays === 7 ? "580px" : "920px",
+            }}
+          >
             {/* Header Tanggal */}
             <div className="flex border-b border-slate-200 bg-slate-50">
-              <div className="w-52 sm:w-60 shrink-0 px-4 py-3 border-r border-slate-200 sticky left-0 z-20 bg-slate-50 flex items-center gap-2">
+              <div className="w-40 sm:w-60 shrink-0 px-3 sm:px-4 py-3 border-r border-slate-200 sticky left-0 z-20 bg-slate-50 flex items-center gap-2">
                 <Car size={16} className="text-slate-500" />
                 <span className="text-[12px] font-bold text-slate-700 uppercase tracking-wider">
                   Armada Kendaraan
@@ -679,7 +709,7 @@ export default function ScheduleClient({
                     className="flex border-b border-slate-200 last:border-b-0 hover:bg-slate-50/40"
                   >
                     {/* Nama Mobil + Plat (Sticky Left) */}
-                    <div className="w-52 sm:w-60 shrink-0 px-4 py-3 border-r border-slate-200 sticky left-0 z-10 bg-white flex flex-col justify-center">
+                    <div className="w-40 sm:w-60 shrink-0 px-3 sm:px-4 py-3 border-r border-slate-200 sticky left-0 z-10 bg-white flex flex-col justify-center">
                       <p className="text-[13px] font-semibold text-slate-800 truncate">
                         {vehicle.name}
                       </p>
