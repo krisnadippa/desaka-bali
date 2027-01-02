@@ -4,8 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requireStaffAdmin, requireSuperAdmin } from "@/lib/auth-helper";
 import { logActivity } from "@/lib/activity-log";
-import { listContracts, updateContract } from "@/lib/rental-storage";
-import { createBooking, listBookings, updateBooking } from "@/lib/booking-storage";
+import { deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
+import { createBooking, deleteBooking, listBookings, updateBooking } from "@/lib/booking-storage";
 import { deriveInvoicePaymentSummary } from "@/lib/booking-sync";
 import { calculateLateFee, calculateRentalFinancials } from "@/lib/rental-agreement";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
@@ -519,16 +519,43 @@ export async function saveInvoice(rawData: any) {
 export async function deleteInvoice(id: string) {
   const actor = await requireStaffAdmin();
   try {
-    const existing = await prisma.invoice.findUnique({ where: { id } }).catch(() => null);
+    const existing: any = await prisma.invoice.findUnique({ where: { id } }).catch(() => null);
     await prisma.invoice.delete({ where: { id } });
+
+    const invNum = existing?.invoiceNumber;
+    const allBookings = await listBookings().catch(() => []);
+    for (const b of allBookings) {
+      if (
+        b.invoiceId === id ||
+        (invNum && (b.invoiceNumber === invNum || b.bookingCode === invNum))
+      ) {
+        await deleteBooking(b.id).catch(() => false);
+        if (b.vehicleId) {
+          revalidatePath(`/kendaraan/${b.vehicleId}`);
+        }
+      }
+    }
+
+    const contractsRes = await listContracts({ all: true }).catch(() => ({ list: [] as any[] }));
+    for (const c of contractsRes.list) {
+      if (c.data?.invoiceId === id || (invNum && c.data?.invoiceNumber === invNum)) {
+        await deleteContract(c.id).catch(() => false);
+      }
+    }
+
     await logActivity({
       actor: actor as any,
       action: "Hapus Invoice",
       module: "Invoice",
-      detail: existing ? `${(existing as any).invoiceNumber} • ${(existing as any).customerName}` : id,
+      detail: existing ? `${existing.invoiceNumber} • ${existing.customerName}` : id,
       targetId: id,
     });
     revalidatePath("/admin/invoice/list");
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
+    revalidatePath("/kendaraan");
   } catch (error) {
     return handleError(error, "Gagal menghapus invoice");
   }

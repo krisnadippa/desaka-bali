@@ -68,8 +68,12 @@ export default function CreateBookingClient({
   );
   const [customPlate, setCustomPlate] = useState(() => {
     const m = (initialBooking?.notes || "").match(
-      /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+      /(?:Unit Cadangan|Plat Kendaraan Lain|Plat):\s*([^•\n\]]+)/i
     );
+    return m ? m[1].trim() : "";
+  });
+  const [selectedPlate, setSelectedPlate] = useState(() => {
+    const m = (initialBooking?.notes || "").match(/\[Plat:\s*([^\]]+)\]/i);
     return m ? m[1].trim() : "";
   });
   const [vehicleId, setVehicleId] = useState(
@@ -147,10 +151,12 @@ export default function CreateBookingClient({
       setVehicleId("__backup__");
       setVehicleName("");
       setCustomPlate("");
+      setSelectedPlate("");
       setDailyRate(0);
       return;
     }
     setIsOtherVehicle(false);
+    setSelectedPlate("");
     const found = vehicles.find((v) => v.id === id);
     if (!found) return;
     setVehicleId(found.id);
@@ -229,16 +235,22 @@ export default function CreateBookingClient({
         dailyRate,
         totalPrice,
         serviceMode,
+        plateNumber: isOtherVehicle
+          ? customPlate.trim().toUpperCase() || null
+          : selectedPlate.trim().toUpperCase() || null,
         notes:
           [
             notes
               .replace(/\s*•?\s*(?:Unit Cadangan|Plat Kendaraan Lain):\s*[^•\n]+/gi, "")
+              .replace(/\s*\[Plat:\s*[^\]]+\]/gi, "")
               .trim(),
             isOtherVehicle && customPlate.trim()
               ? `Unit Cadangan: ${customPlate.trim().toUpperCase()}`
               : isOtherVehicle
                 ? "Unit Cadangan"
-                : "",
+                : selectedPlate.trim()
+                  ? `[Plat: ${selectedPlate.trim().toUpperCase()}]`
+                  : "",
           ]
             .filter(Boolean)
             .join(" • ") || null,
@@ -410,6 +422,26 @@ export default function CreateBookingClient({
                   <option value="__other__">Kendaraan Lain / Cadangan (Input Manual)</option>
                 </select>
               </div>
+
+              {!isOtherVehicle && selectedVehicle && (selectedVehicle.plateNumbers || []).length > 0 && (
+                <div className="sm:col-span-2">
+                  <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+                    Pilih Plat Nomor / DK (Terhubung ke Invoice &amp; Agreement)
+                  </label>
+                  <select
+                    value={selectedPlate}
+                    onChange={(e) => setSelectedPlate(e.target.value)}
+                    className="w-full px-3 py-2.5 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+                  >
+                    <option value="">-- Pilih DK / Plat Nomor (Opsional) --</option>
+                    {selectedVehicle.plateNumbers.map((plate, idx) => (
+                      <option key={`${plate}-${idx}`} value={plate}>
+                        {plate}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {isOtherVehicle && (
                 <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-orange-50/50 border border-orange-200">

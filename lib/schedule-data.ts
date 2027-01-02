@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { listBookings } from "@/lib/booking-storage";
 import { listContracts } from "@/lib/rental-storage";
-import { parseVehicleMeta } from "@/lib/vehicle-meta";
+import { extractPlateFromDescription, parseVehicleMeta } from "@/lib/vehicle-meta";
 
 export interface ScheduleVehicle {
   id: string;
@@ -66,11 +66,26 @@ export async function getSchedulePageData(): Promise<{
   entries: ScheduleEntry[];
   todayDate: string;
 }> {
-  const [vehiclesRaw, bookings, contractsRes] = await Promise.all([
+  const [vehiclesRaw, bookings, contractsRes, invoicesRaw] = await Promise.all([
     prisma.vehicle.findMany({ orderBy: { name: "asc" } }),
     listBookings({ status: "All" }),
     listContracts({ all: true }),
+    prisma.invoice.findMany({
+      select: { id: true, invoiceNumber: true, items: true },
+    }),
   ]);
+
+  const plateByInvoiceMap: Record<string, string> = {};
+  for (const inv of invoicesRaw as any[]) {
+    const vehItem = (inv.items || []).find(
+      (it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan"
+    );
+    const p = vehItem ? extractPlateFromDescription(vehItem.description) : "";
+    if (p) {
+      if (inv.id) plateByInvoiceMap[inv.id] = p;
+      if (inv.invoiceNumber) plateByInvoiceMap[inv.invoiceNumber] = p;
+    }
+  }
 
   const now = getNowBaliDateTime();
 
@@ -146,6 +161,16 @@ export async function getSchedulePageData(): Promise<{
           ? "overdue"
           : "active";
 
+    const noteBackupMatch = (b.notes || "").match(
+      /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+    );
+    const resolvedPlate =
+      extractPlateFromDescription(b.notes) ||
+      (noteBackupMatch ? noteBackupMatch[1].trim() : "") ||
+      (b.invoiceId ? plateByInvoiceMap[b.invoiceId] : "") ||
+      (b.invoiceNumber ? plateByInvoiceMap[b.invoiceNumber] : "") ||
+      "";
+
     entries.push({
       id: `booking-${b.id}`,
       source: "booking",
@@ -153,6 +178,7 @@ export async function getSchedulePageData(): Promise<{
       invoiceNumber: b.invoiceNumber || b.bookingCode,
       vehicleId: b.vehicleId || "",
       vehicleName: b.vehicleName || "Kendaraan",
+      policeNumber: resolvedPlate.toUpperCase(),
       customerName: b.customerName || "Customer",
       customerPhone: b.customerPhone || "",
       deliveryLocation: b.deliveryLocation || "",

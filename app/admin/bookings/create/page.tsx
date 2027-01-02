@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { getBookingById } from "@/lib/booking-storage";
 import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
-import { getVehicleModePrices } from "@/lib/vehicle-meta";
+import { getVehicleModePrices, parseVehicleMeta } from "@/lib/vehicle-meta";
 import type { BookedDateRange } from "@/lib/rental-availability";
 import CreateBookingClient from "./CreateBookingClient";
 
@@ -21,6 +21,7 @@ export interface BookingVehicleOption {
   selfDrivePrice: number;
   withDriverPrice: number;
   totalUnits: number;
+  plateNumbers: string[];
   bookedRanges: BookedDateRange[];
 }
 
@@ -58,6 +59,7 @@ export default async function CreateBookingPage({
       selfDrivePrice: modePrices.selfDrivePrice,
       withDriverPrice: modePrices.withDriverPrice,
       totalUnits: Math.max(1, Number(v.totalUnits || 1)),
+      plateNumbers: parseVehicleMeta(v.priceSettings).plateNumbers,
       bookedRanges: getRangesForVehicle(bookedMap, v.id, v.name),
     };
   });

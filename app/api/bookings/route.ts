@@ -7,7 +7,7 @@ import { enrichBookingsWithInvoices } from "@/lib/booking-sync";
 import { logActivity } from "@/lib/activity-log";
 import { sendPushToRoles } from "@/lib/web-push";
 import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
-import { listContracts, updateContract } from "@/lib/rental-storage";
+import { deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
 import { extractPlateFromDescription } from "@/lib/vehicle-meta";
 import {
   createBooking,
@@ -202,11 +202,14 @@ export async function PATCH(request: NextRequest) {
 
     if (action === "approve") {
       const isBackupUnit = existing.vehicleId === "__backup__";
-      const notePlateMatch = (existing.notes || "").match(
+      const noteBackupMatch = (existing.notes || "").match(
         /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
       );
-      const effectiveBackupPlate =
-        backupPlate || (notePlateMatch ? notePlateMatch[1].trim().toUpperCase() : "");
+      const notePlateMatch = extractPlateFromDescription(existing.notes);
+      const effectivePlate =
+        backupPlate ||
+        (noteBackupMatch ? noteBackupMatch[1].trim().toUpperCase() : "") ||
+        notePlateMatch.toUpperCase();
 
       if (existing.status !== "Approved" && !isBackupUnit) {
         const [bookedMap, matchedVehicle] = await Promise.all([
@@ -271,7 +274,7 @@ export async function PATCH(request: NextRequest) {
             dpAmount: 0,
             remainingAmount: 0,
             paidFull: false,
-            notes: `Tanggal Sewa: ${existing.startDate} (${existing.pickupTime}) • Tanggal Kembali: ${existing.endDate} (${existing.returnTime}) • Alamat Pengiriman: ${existing.deliveryLocation}${backupPlate ? ` • Unit Cadangan: ${backupPlate}` : ""}${existing.notes ? ` • Catatan: ${existing.notes}` : ""}`,
+            notes: `Tanggal Sewa: ${existing.startDate} (${existing.pickupTime}) • Tanggal Kembali: ${existing.endDate} (${existing.returnTime}) • Alamat Pengiriman: ${existing.deliveryLocation}${backupPlate ? ` • Unit Cadangan: ${backupPlate}` : ""}${existing.notes ? ` • Catatan: ${existing.notes.replace(/\s*\[Plat:\s*[^\]]+\]/gi, "").trim()}` : ""}`,
             subtotal: existing.totalPrice,
             discount: 0,
             tax: 0,
@@ -283,7 +286,7 @@ export async function PATCH(request: NextRequest) {
                 {
                   type: "Kendaraan",
                   name: existing.vehicleName,
-                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]${effectiveBackupPlate ? ` [Plat: ${effectiveBackupPlate}]` : ""}${isBackupUnit || backupPlate ? " [Unit Cadangan]" : ""}`,
+                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]${effectivePlate ? ` [Plat: ${effectivePlate}]` : ""}${isBackupUnit || backupPlate ? " [Unit Cadangan]" : ""}`,
                   quantity: existing.durationDays,
                   price: existing.dailyRate,
                   subtotal: existing.totalPrice,
@@ -432,6 +435,16 @@ export async function PUT(request: NextRequest) {
           })
         : null;
 
+    const noteBackupMatch = (notes || "").match(
+      /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+    );
+    const bodyPlate = body?.plateNumber ? String(body.plateNumber).trim().toUpperCase() : "";
+    const noteDirectPlate = extractPlateFromDescription(notes);
+    const editedPlate =
+      bodyPlate ||
+      (noteBackupMatch ? noteBackupMatch[1].trim().toUpperCase() : "") ||
+      noteDirectPlate.toUpperCase();
+
     if (linkedInvoice) {
       syncedInvoiceId = linkedInvoice.id;
       const invStart = new Date(`${startDate}T12:00:00.000Z`);
@@ -445,11 +458,8 @@ export async function PUT(request: NextRequest) {
         vehicleId === "__backup__" ||
         (sameVehicle &&
           (firstVehItem?.description || "").toLowerCase().includes("unit cadangan"));
-      const notePlateMatch = (notes || "").match(
-        /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
-      );
       const existingPlate =
-        (notePlateMatch ? notePlateMatch[1].trim().toUpperCase() : "") ||
+        editedPlate ||
         (sameVehicle ? extractPlateFromDescription(firstVehItem?.description) : "");
       const nextVehDesc = `${startDate} (${pickupTime}) s/d ${finalEndDate} (${returnTime}) • ${deliveryLocation} [${
         serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"
@@ -521,7 +531,7 @@ export async function PUT(request: NextRequest) {
         renterName: customerName,
         phone: customerPhone,
         vehicleName,
-        policeNumber: sameVeh ? c.data?.policeNumber || "" : "",
+        policeNumber: editedPlate || (sameVeh ? c.data?.policeNumber || "" : ""),
         startDate,
         startTime: pickupTime,
         endDate: finalEndDate,
@@ -590,7 +600,38 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Booking tidak ditemukan" }, { status: 404 });
     }
 
+    // Hapus juga Invoice & Agreement terkait agar jadwal & ketersediaan kendaraan langsung kosong
+    if (existing) {
+      const invNumTarget = existing.invoiceNumber || existing.bookingCode;
+      let deletedInvId = existing.invoiceId || null;
+      if (deletedInvId) {
+        await prisma.invoice.delete({ where: { id: deletedInvId } }).catch(() => null);
+      } else if (invNumTarget) {
+        const matchedInv = await prisma.invoice
+          .findFirst({ where: { invoiceNumber: invNumTarget }, select: { id: true } })
+          .catch(() => null);
+        if (matchedInv?.id) {
+          deletedInvId = matchedInv.id;
+          await prisma.invoice.delete({ where: { id: matchedInv.id } }).catch(() => null);
+        }
+      }
+
+      const contractsRes = await listContracts({ all: true }).catch(() => ({ list: [] as any[] }));
+      for (const c of contractsRes.list) {
+        const matchInvId = deletedInvId && c.data?.invoiceId === deletedInvId;
+        const matchInvNum = invNumTarget && c.data?.invoiceNumber === invNumTarget;
+        if (matchInvId || matchInvNum) {
+          await deleteContract(c.id).catch(() => false);
+        }
+      }
+    }
+
     revalidatePath("/admin/bookings");
+    revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/admin/invoice/list");
+    revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
+    revalidatePath("/kendaraan");
     if (existing?.vehicleId) {
       revalidatePath(`/kendaraan/${existing.vehicleId}`);
     }

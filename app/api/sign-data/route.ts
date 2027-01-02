@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
-import { listBookings } from "@/lib/booking-storage";
+import { deleteBooking, listBookings } from "@/lib/booking-storage";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { RentalFormData } from "@/lib/rental-agreement";
 import { logActivity } from "@/lib/activity-log";
@@ -431,6 +432,38 @@ export async function DELETE(request: NextRequest) {
         { error: "Data kontrak tidak ditemukan" },
         { status: 404 }
       );
+    }
+
+    // Hapus juga Booking & Invoice terkait agar unit kendaraan kembali tersedia
+    const invId = existing?.data?.invoiceId;
+    const invNum = existing?.data?.invoiceNumber;
+    if (invId) {
+      await prisma.invoice.delete({ where: { id: invId } }).catch(() => null);
+    } else if (invNum) {
+      await prisma.invoice.deleteMany({ where: { invoiceNumber: invNum } }).catch(() => null);
+    }
+
+    const allBookings = await listBookings().catch(() => []);
+    for (const b of allBookings) {
+      if (
+        (invId && b.invoiceId === invId) ||
+        (invNum && (b.invoiceNumber === invNum || b.bookingCode === invNum))
+      ) {
+        await deleteBooking(b.id).catch(() => false);
+        if (b.vehicleId) {
+          revalidatePath(`/kendaraan/${b.vehicleId}`);
+        }
+      }
+    }
+
+    revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/admin/invoice/list");
+    revalidatePath("/kendaraan");
+    if (existing?.data?.vehicleId) {
+      revalidatePath(`/kendaraan/${existing.data.vehicleId}`);
     }
 
     const actor = await getSessionUser();
