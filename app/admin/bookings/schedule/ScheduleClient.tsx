@@ -132,6 +132,7 @@ export default function ScheduleClient({
   const [windowStart, setWindowStart] = useState<string>(todayDate);
   const [rangeDays, setRangeDays] = useState<14 | 30>(14);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [onlyBooked, setOnlyBooked] = useState<boolean>(true);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
   const [selectedPlate, setSelectedPlate] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -221,7 +222,9 @@ export default function ScheduleClient({
 
       if (!vehicleMatchesSearch && vEntries.length === 0) continue;
 
-      const plates = v.plateNumbers || [];
+      const plates = Array.from(
+        new Set((v.plateNumbers || []).map((p) => p.trim().toUpperCase()).filter(Boolean))
+      );
       if (plates.length > 0) {
         for (const plate of plates) {
           if (
@@ -283,8 +286,12 @@ export default function ScheduleClient({
       }
     }
 
-    return timelineRows;
-  }, [initialVehicles, filteredEntries, search, selectedVehicleId, selectedPlate]);
+    return onlyBooked
+      ? timelineRows.filter((row) =>
+          row.entries.some((e) => e.endDate >= windowStart && e.startDate <= windowEnd)
+        )
+      : timelineRows;
+  }, [initialVehicles, filteredEntries, search, selectedVehicleId, selectedPlate, onlyBooked, windowStart, windowEnd]);
 
   const summary = useMemo(() => {
     const pickupToday = entries.filter(
@@ -511,6 +518,17 @@ export default function ScheduleClient({
         {/* Status Filter & Legend */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setOnlyBooked((v) => !v)}
+              className={`px-3 py-1 rounded-full text-[12px] font-semibold border transition-colors cursor-pointer ${
+                onlyBooked
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              {onlyBooked ? "✓ Hanya Ada Jadwal" : "Tampilkan Semua Unit"}
+            </button>
             {(
               [
                 { value: "all", label: "Semua" },
@@ -602,7 +620,7 @@ export default function ScheduleClient({
                 Tidak ada kendaraan atau jadwal yang cocok dengan filter.
               </div>
             ) : (
-              rows.map(({ rowKey, vehicle, plateLabel, entries: vEntries }) => {
+              rows.map(({ rowKey, vehicle, plateLabel, entries: vEntries }, rowIdx) => {
                 const visibleEntries = vEntries.filter(
                   (e) => e.endDate >= windowStart && e.startDate <= windowEnd
                 );
@@ -612,7 +630,7 @@ export default function ScheduleClient({
 
                 return (
                   <div
-                    key={rowKey}
+                    key={`${rowKey}::${rowIdx}`}
                     className="flex border-b border-slate-200 last:border-b-0 hover:bg-slate-50/40"
                   >
                     {/* Nama Mobil + Plat (Sticky Left) */}
