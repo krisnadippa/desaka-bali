@@ -29,7 +29,7 @@ export interface ScheduleEntry {
   endDate: string;
   endTime: string;
   dailyRate?: number;
-  status: "pending" | "active" | "overdue" | "returned";
+  status: "pending" | "to_deliver" | "active" | "overdue" | "returned";
 }
 
 function getNowBaliDateTime(): { date: string; time: string } {
@@ -109,11 +109,14 @@ export async function getSchedulePageData(): Promise<{
     if (!d.startDate || !d.endDate) continue;
     const returned = Boolean(d.returned);
     const overdue = !returned && isPastSchedule(d.endDate, d.endTime || "23:59", now);
+    const delivered = Boolean(d.signatureRenter && String(d.signatureRenter).trim());
     const status: ScheduleEntry["status"] = returned
       ? "returned"
       : overdue
         ? "overdue"
-        : "active";
+        : delivered
+          ? "active"
+          : "to_deliver";
 
     if (d.invoiceNumber) {
       seenKeys.add(`inv:${d.invoiceNumber.toLowerCase()}`);
@@ -159,7 +162,7 @@ export async function getSchedulePageData(): Promise<{
         ? "pending"
         : isPastSchedule(b.endDate, b.returnTime || "23:59", now)
           ? "overdue"
-          : "active";
+          : "to_deliver";
 
     const noteBackupMatch = (b.notes || "").match(
       /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i

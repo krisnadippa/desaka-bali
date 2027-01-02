@@ -4,10 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requireStaffAdmin, requireSuperAdmin } from "@/lib/auth-helper";
 import { logActivity } from "@/lib/activity-log";
-import { deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
+import { createContract, deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
 import { createBooking, deleteBooking, listBookings, updateBooking } from "@/lib/booking-storage";
 import { deriveInvoicePaymentSummary } from "@/lib/booking-sync";
-import { calculateLateFee, calculateRentalFinancials } from "@/lib/rental-agreement";
+import {
+  buildContractDataFromInvoiceOrBooking,
+  calculateLateFee,
+  calculateRentalFinancials,
+} from "@/lib/rental-agreement";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { z } from "zod";
 import { TourPackageSchema } from "@/lib/validations/package";
@@ -489,6 +493,58 @@ export async function saveInvoice(rawData: any) {
           cancelled: paySummary.isCancelled,
           ...financials,
         });
+      } else if (vehicleItem && vehicleServiceMode !== "with_driver" && !paySummary.isCancelled) {
+        const extractedPlate = extractPlateFromDescription(vehicleItem.description);
+        const startIso =
+          rawData.rentalStartDate || invoiceData.invoiceDate.toISOString().split("T")[0];
+        const qty = Math.max(1, Number(vehicleItem.quantity || 1));
+        let endIso =
+          rawData.rentalEndDate || invoiceData.dueDate.toISOString().split("T")[0];
+        if (endIso < startIso) {
+          const endObj = new Date(`${startIso}T12:00:00.000Z`);
+          endObj.setUTCDate(endObj.getUTCDate() + qty);
+          endIso = endObj.toISOString().split("T")[0];
+        }
+        const isBackupItem = (vehicleItem.description || "")
+          .toLowerCase()
+          .includes("unit cadangan");
+        const matchedVeh = isBackupItem
+          ? null
+          : await prisma.vehicle.findFirst({
+              where: { name: vehicleItem.name || vehicleItem.itemName || "" },
+            });
+        const nextDailyRate = Number(vehicleItem.price ?? 0);
+        const nextDiscount = Number(data.discount ?? 0);
+        const nextPaidNow =
+          paySummary.paymentStatus === "Paid"
+            ? Number(data.grandTotal || 0)
+            : paySummary.paymentStatus === "DP"
+              ? paySummary.paidAmount
+              : 0;
+
+        await createContract(
+          buildContractDataFromInvoiceOrBooking({
+            invoiceId: savedId,
+            invoiceNumber: data.invoiceNumber,
+            customerName: data.customerName,
+            customerPhone: data.customerPhone || "",
+            customerEmail: data.customerEmail || "",
+            deliveryLocation:
+              rawData.deliveryLocation?.trim() || rawData.notes?.trim() || "",
+            mapsUrl: rawData.mapsUrl?.trim() || "",
+            vehicleId: isBackupItem ? "__backup__" : (matchedVeh as any)?.id || "",
+            vehicleName: vehicleItem.name || vehicleItem.itemName || "",
+            policeNumber: extractedPlate,
+            startDate: startIso,
+            startTime: rawData.pickupTime || "09:00",
+            endDate: endIso,
+            endTime: rawData.returnTime || "09:00",
+            dailyRate: nextDailyRate,
+            additionalCharge: deliveryFee > 0 ? deliveryFee : 0,
+            discount: nextDiscount,
+            amountPaidNow: nextPaidNow,
+          })
+        );
       }
     }
 

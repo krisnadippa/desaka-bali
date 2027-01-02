@@ -7,7 +7,8 @@ import { enrichBookingsWithInvoices } from "@/lib/booking-sync";
 import { logActivity } from "@/lib/activity-log";
 import { sendPushToRoles } from "@/lib/web-push";
 import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
-import { deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
+import { createContract, deleteContract, listContracts, updateContract } from "@/lib/rental-storage";
+import { buildContractDataFromInvoiceOrBooking } from "@/lib/rental-agreement";
 import { extractPlateFromDescription } from "@/lib/vehicle-meta";
 import {
   createBooking,
@@ -309,9 +310,41 @@ export async function PATCH(request: NextRequest) {
         notes: nextNotes,
       });
 
+      // Otomatis buat Agreement langsung ke Agreement List (untuk sewa lepas kunci / self-drive)
+      if (existing.serviceMode !== "with_driver" && invoiceId && invoiceNumber) {
+        const contractsRes = await listContracts({ all: true }).catch(() => ({ list: [] as any[] }));
+        const alreadyExists = contractsRes.list.some(
+          (c: any) =>
+            (c.data?.invoiceId && c.data.invoiceId === invoiceId) ||
+            (c.data?.invoiceNumber && c.data.invoiceNumber === invoiceNumber)
+        );
+        if (!alreadyExists) {
+          await createContract(
+            buildContractDataFromInvoiceOrBooking({
+              invoiceId,
+              invoiceNumber,
+              customerName: existing.customerName,
+              customerPhone: existing.customerPhone,
+              deliveryLocation: existing.deliveryLocation,
+              mapsUrl: existing.mapsUrl || "",
+              vehicleId: existing.vehicleId || "",
+              vehicleName: existing.vehicleName,
+              policeNumber: effectivePlate,
+              startDate: existing.startDate,
+              startTime: existing.pickupTime || "09:00",
+              endDate: existing.endDate || existing.startDate,
+              endTime: existing.returnTime || "09:00",
+              dailyRate: Number(existing.dailyRate || 0),
+            })
+          );
+        }
+      }
+
       revalidatePath("/admin/bookings");
+      revalidatePath("/admin/bookings/schedule");
       revalidatePath("/admin/invoice/list");
       revalidatePath("/admin/agreement");
+      revalidatePath("/admin/agreement/schedule");
       if (existing.vehicleId) {
         revalidatePath(`/kendaraan/${existing.vehicleId}`);
       }

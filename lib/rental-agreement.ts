@@ -330,3 +330,60 @@ export async function compressImageToBase64(
     reader.readAsDataURL(file);
   });
 }
+
+export function buildContractDataFromInvoiceOrBooking(input: {
+  invoiceId: string;
+  invoiceNumber: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  deliveryLocation?: string;
+  mapsUrl?: string;
+  vehicleId?: string;
+  vehicleName: string;
+  policeNumber?: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  dailyRate: number;
+  additionalCharge?: number;
+  discount?: number;
+  amountPaidNow?: number;
+}): RentalFormData {
+  const base = createDefaultRentalFormData();
+  const financials = calculateRentalFinancials({
+    startDate: input.startDate,
+    startTime: input.startTime || "09:00",
+    endDate: input.endDate || input.startDate,
+    endTime: input.endTime || "09:00",
+    dailyRate: Number(input.dailyRate || 0),
+    additionalCharge: Number(input.additionalCharge || 0),
+    discount: Number(input.discount || 0),
+    deposit: 0,
+    amountPaidNow: Number(input.amountPaidNow || 0),
+  });
+  return {
+    ...base,
+    invoiceId: input.invoiceId,
+    invoiceNumber: input.invoiceNumber,
+    renterName: input.customerName,
+    phone: input.customerPhone || "",
+    email: input.customerEmail || "",
+    address: input.deliveryLocation || "",
+    deliveryLocation: input.deliveryLocation || "",
+    mapsUrl: input.mapsUrl || "",
+    vehicleId: input.vehicleId || "",
+    vehicleName: input.vehicleName,
+    policeNumber: input.policeNumber || "",
+    startDate: input.startDate,
+    startTime: input.startTime || "09:00",
+    endDate: input.endDate || input.startDate,
+    endTime: input.endTime || "09:00",
+    dailyRate: Number(input.dailyRate || 0),
+    additionalCharge: Number(input.additionalCharge || 0),
+    discount: Number(input.discount || 0),
+    amountPaidNow: Number(input.amountPaidNow || 0),
+    ...financials,
+  };
+}

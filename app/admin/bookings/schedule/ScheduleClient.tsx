@@ -23,7 +23,7 @@ import { useToast } from "@/components/admin/Toast";
 import DatePickerField from "@/components/DatePickerField";
 import type { ScheduleEntry, ScheduleVehicle } from "./page";
 
-type StatusFilter = "all" | "active" | "pending" | "overdue" | "returned";
+type StatusFilter = "all" | "to_deliver" | "active" | "pending" | "overdue" | "returned";
 
 const STATUS_META: Record<
   ScheduleEntry["status"],
@@ -40,8 +40,14 @@ const STATUS_META: Record<
     badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
     dotClass: "bg-amber-500",
   },
+  to_deliver: {
+    label: "Harus Dikirim",
+    barClass: "bg-orange-100 border-orange-500 text-orange-950 hover:bg-orange-200",
+    badgeClass: "bg-orange-100 text-orange-800 border-orange-300",
+    dotClass: "bg-orange-500",
+  },
   active: {
-    label: "Sedang / Akan Disewa",
+    label: "Sudah Dikirim (Nyambung)",
     barClass: "bg-sky-100 border-sky-400 text-sky-900 hover:bg-sky-200",
     badgeClass: "bg-sky-100 text-sky-800 border-sky-200",
     dotClass: "bg-sky-500",
@@ -543,7 +549,8 @@ export default function ScheduleClient({
             {(
               [
                 { value: "all", label: "Semua" },
-                { value: "active", label: "Sedang / Akan Disewa" },
+                { value: "to_deliver", label: "Harus Dikirim" },
+                { value: "active", label: "Sudah Dikirim" },
                 { value: "pending", label: "Menunggu ACC" },
                 { value: "overdue", label: "Terlambat" },
                 { value: "returned", label: "Sudah Kembali" },
@@ -566,7 +573,7 @@ export default function ScheduleClient({
 
           {/* Legend */}
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-            {(["pending", "active", "overdue", "returned"] as ScheduleEntry["status"][]).map(
+            {(["to_deliver", "active", "pending", "overdue", "returned"] as ScheduleEntry["status"][]).map(
               (key) => (
                 <span key={key} className="inline-flex items-center gap-1.5">
                   <span className={`w-2.5 h-2.5 rounded-full ${STATUS_META[key].dotClass}`} />
@@ -714,6 +721,10 @@ export default function ScheduleClient({
                                 const leftPct = (startIdx / rangeDays) * 100;
                                 const widthPct = (span / rangeDays) * 100;
                                 const meta = STATUS_META[entry.status];
+                                const showKirimTag =
+                                  entry.status === "to_deliver" &&
+                                  entry.startDate >= windowStart &&
+                                  entry.startDate <= windowEnd;
 
                                 return (
                                   <button
@@ -730,6 +741,11 @@ export default function ScheduleClient({
                                     <span
                                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dotClass}`}
                                     />
+                                    {showKirimTag && (
+                                      <span className="px-1 py-0.5 rounded bg-orange-600 text-white text-[9px] font-extrabold uppercase leading-none shrink-0">
+                                        Kirim
+                                      </span>
+                                    )}
                                     <span className="truncate">
                                       {entry.customerName}
                                       {span >= 2 ? ` · ${entry.startTime}–${entry.endTime}` : ""}
