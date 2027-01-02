@@ -26,6 +26,7 @@ import type { ScheduleEntry, ScheduleVehicle } from "./page";
 type StatusFilter =
   | "all"
   | "to_deliver"
+  | "to_pickup"
   | "with_driver"
   | "active"
   | "pending"
@@ -52,6 +53,12 @@ const STATUS_META: Record<
     barClass: "bg-orange-100 border-orange-500 text-orange-950 hover:bg-orange-200",
     badgeClass: "bg-orange-100 text-orange-800 border-orange-300",
     dotClass: "bg-orange-500",
+  },
+  to_pickup: {
+    label: "Harus Diambil / Kembali Hari Ini",
+    barClass: "bg-teal-100 border-teal-500 text-teal-950 hover:bg-teal-200",
+    badgeClass: "bg-teal-100 text-teal-800 border-teal-300",
+    dotClass: "bg-teal-500",
   },
   with_driver: {
     label: "Dengan Driver",
@@ -563,6 +570,7 @@ export default function ScheduleClient({
               [
                 { value: "all", label: "Semua" },
                 { value: "to_deliver", label: "Harus Dikirim" },
+                { value: "to_pickup", label: "Harus Diambil" },
                 { value: "with_driver", label: "Dengan Driver" },
                 { value: "active", label: "Sudah Dikirim" },
                 { value: "pending", label: "Menunggu ACC" },
@@ -760,6 +768,11 @@ export default function ScheduleClient({
                                     {showKirimTag && (
                                       <span className="px-1 py-0.5 rounded bg-orange-600 text-white text-[9px] font-extrabold uppercase leading-none shrink-0">
                                         Kirim
+                                      </span>
+                                    )}
+                                    {entry.status === "to_pickup" && (
+                                      <span className="px-1 py-0.5 rounded bg-teal-600 text-white text-[9px] font-extrabold uppercase leading-none shrink-0">
+                                        Ambil {entry.endTime}
                                       </span>
                                     )}
                                     {entry.status === "with_driver" && (

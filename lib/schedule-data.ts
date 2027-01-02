@@ -34,7 +34,14 @@ export interface ScheduleEntry {
   endTime: string;
   dailyRate?: number;
   serviceMode?: "self_drive" | "with_driver";
-  status: "pending" | "to_deliver" | "with_driver" | "active" | "overdue" | "returned";
+  status:
+    | "pending"
+    | "to_deliver"
+    | "to_pickup"
+    | "with_driver"
+    | "active"
+    | "overdue"
+    | "returned";
 }
 
 function getNowBaliDateTime(): { date: string; time: string } {
@@ -152,11 +159,14 @@ export async function getSchedulePageData(): Promise<{
       ? "returned"
       : overdue
         ? "overdue"
-        : contractMode === "with_driver"
-          ? "with_driver"
-          : delivered
-            ? "active"
-            : "to_deliver";
+        : d.endDate === now.date &&
+            (delivered || d.startDate < now.date || contractMode === "with_driver")
+          ? "to_pickup"
+          : contractMode === "with_driver"
+            ? "with_driver"
+            : delivered
+              ? "active"
+              : "to_deliver";
 
     if (d.invoiceNumber) {
       seenKeys.add(`inv:${d.invoiceNumber.toLowerCase()}`);
@@ -205,9 +215,11 @@ export async function getSchedulePageData(): Promise<{
         ? "pending"
         : isPastSchedule(b.endDate, b.returnTime || "23:59", now)
           ? "overdue"
-          : bMode === "with_driver"
-            ? "with_driver"
-            : "to_deliver";
+          : b.endDate === now.date && (b.startDate < now.date || bMode === "with_driver")
+            ? "to_pickup"
+            : bMode === "with_driver"
+              ? "with_driver"
+              : "to_deliver";
 
     const noteBackupMatch = (b.notes || "").match(
       /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
