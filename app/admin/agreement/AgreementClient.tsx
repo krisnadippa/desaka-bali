@@ -420,6 +420,15 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
   };
 
   const handleVehicleSelect = (vehicleId: string) => {
+    if (vehicleId === "__backup__") {
+      updateFormWithFinancials({
+        vehicleId: "__backup__",
+        vehicleName: "",
+        policeNumber: "",
+        dailyRate: 0,
+      });
+      return;
+    }
     const found = vehicles.find((v) => v.id === vehicleId);
     if (!found) {
       updateFormWithFinancials({ vehicleId: "" });
@@ -841,6 +850,7 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                             {v.name} ({formatIDR(v.pricePerDay)}/hari)
                           </option>
                         ))}
+                        <option value="__backup__">Kendaraan Lain / Cadangan (Input Manual)</option>
                       </select>
                     </label>
 
@@ -865,11 +875,14 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                         Nomor Polisi (Plat)
                       </span>
                       {(() => {
-                        const matchedVeh = vehicles.find(
-                          (v) =>
-                            (form.vehicleId && v.id === form.vehicleId) ||
-                            v.name.toLowerCase() === (form.vehicleName || "").toLowerCase()
-                        );
+                        const matchedVeh =
+                          form.vehicleId === "__backup__"
+                            ? undefined
+                            : vehicles.find(
+                                (v) =>
+                                  (form.vehicleId && v.id === form.vehicleId) ||
+                                  v.name.toLowerCase() === (form.vehicleName || "").toLowerCase()
+                              );
                         const plates = parseVehicleMeta(matchedVeh?.priceSettings).plateNumbers;
                         return (
                           <div className="space-y-1.5">
@@ -887,8 +900,8 @@ export default function AgreementClient({ vehicles }: { vehicles: Vehicle[] }) {
                                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13.5px] font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                               >
                                 <option value="">-- Pilih Plat ({plates.length} unit) --</option>
-                                {plates.map((plate) => (
-                                  <option key={plate} value={plate}>
+                                {plates.map((plate, idx) => (
+                                  <option key={`${plate}-${idx}`} value={plate}>
                                     {plate}
                                   </option>
                                 ))}

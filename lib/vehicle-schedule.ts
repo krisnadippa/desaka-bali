@@ -46,6 +46,7 @@ export async function getBookedRangesByVehicle(): Promise<{
     if (c.data.invoiceNumber) processedInvoiceNumbers.add(c.data.invoiceNumber);
 
     if (c.data.returned || c.data.cancelled) continue;
+    if (c.data.vehicleId === "__backup__") continue;
     if (!c.data.startDate || !c.data.endDate) continue;
 
     const normName = (c.data.vehicleName || "").toLowerCase().trim();

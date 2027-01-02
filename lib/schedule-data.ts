@@ -1,7 +1,11 @@
 import prisma from "@/lib/prisma";
 import { listBookings } from "@/lib/booking-storage";
 import { listContracts } from "@/lib/rental-storage";
-import { extractPlateFromDescription, parseVehicleMeta } from "@/lib/vehicle-meta";
+import {
+  extractDriverModeFromDescription,
+  extractPlateFromDescription,
+  parseVehicleMeta,
+} from "@/lib/vehicle-meta";
 
 export interface ScheduleVehicle {
   id: string;
@@ -29,7 +33,8 @@ export interface ScheduleEntry {
   endDate: string;
   endTime: string;
   dailyRate?: number;
-  status: "pending" | "to_deliver" | "active" | "overdue" | "returned";
+  serviceMode?: "self_drive" | "with_driver";
+  status: "pending" | "to_deliver" | "with_driver" | "active" | "overdue" | "returned";
 }
 
 function getNowBaliDateTime(): { date: string; time: string } {
@@ -76,6 +81,7 @@ export async function getSchedulePageData(): Promise<{
   ]);
 
   const plateByInvoiceMap: Record<string, string> = {};
+  const driverModeByInvoiceMap: Record<string, "self_drive" | "with_driver"> = {};
   for (const inv of invoicesRaw as any[]) {
     const vehItem = (inv.items || []).find(
       (it: any) => it.type === "Kendaraan" || it.itemType === "Kendaraan"
@@ -85,6 +91,18 @@ export async function getSchedulePageData(): Promise<{
       if (inv.id) plateByInvoiceMap[inv.id] = p;
       if (inv.invoiceNumber) plateByInvoiceMap[inv.invoiceNumber] = p;
     }
+    if (vehItem) {
+      const m = extractDriverModeFromDescription(vehItem.description);
+      if (inv.id) driverModeByInvoiceMap[inv.id] = m;
+      if (inv.invoiceNumber) driverModeByInvoiceMap[inv.invoiceNumber] = m;
+    }
+  }
+  const driverModeByBookingInvMap: Record<string, "self_drive" | "with_driver"> = {};
+  for (const b of bookings) {
+    const m = b.serviceMode === "with_driver" ? "with_driver" : "self_drive";
+    if (b.invoiceId) driverModeByBookingInvMap[b.invoiceId] = m;
+    if (b.invoiceNumber) driverModeByBookingInvMap[b.invoiceNumber] = m;
+    if (b.bookingCode) driverModeByBookingInvMap[b.bookingCode] = m;
   }
 
   const now = getNowBaliDateTime();
@@ -110,13 +128,21 @@ export async function getSchedulePageData(): Promise<{
     const returned = Boolean(d.returned);
     const overdue = !returned && isPastSchedule(d.endDate, d.endTime || "23:59", now);
     const delivered = Boolean(d.signatureRenter && String(d.signatureRenter).trim());
+    const contractMode: "self_drive" | "with_driver" =
+      (d.invoiceId && driverModeByInvoiceMap[d.invoiceId]) ||
+      (d.invoiceNumber && driverModeByInvoiceMap[d.invoiceNumber]) ||
+      (d.invoiceId && driverModeByBookingInvMap[d.invoiceId]) ||
+      (d.invoiceNumber && driverModeByBookingInvMap[d.invoiceNumber]) ||
+      "self_drive";
     const status: ScheduleEntry["status"] = returned
       ? "returned"
       : overdue
         ? "overdue"
-        : delivered
-          ? "active"
-          : "to_deliver";
+        : contractMode === "with_driver"
+          ? "with_driver"
+          : delivered
+            ? "active"
+            : "to_deliver";
 
     if (d.invoiceNumber) {
       seenKeys.add(`inv:${d.invoiceNumber.toLowerCase()}`);
@@ -142,6 +168,7 @@ export async function getSchedulePageData(): Promise<{
       endDate: d.endDate,
       endTime: d.endTime || "09:00",
       dailyRate: Number(d.dailyRate || 0),
+      serviceMode: contractMode,
       status,
     });
   }
@@ -157,12 +184,16 @@ export async function getSchedulePageData(): Promise<{
       continue;
     }
 
+    const bMode: "self_drive" | "with_driver" =
+      b.serviceMode === "with_driver" ? "with_driver" : "self_drive";
     const status: ScheduleEntry["status"] =
       b.status === "Pending"
         ? "pending"
         : isPastSchedule(b.endDate, b.returnTime || "23:59", now)
           ? "overdue"
-          : "to_deliver";
+          : bMode === "with_driver"
+            ? "with_driver"
+            : "to_deliver";
 
     const noteBackupMatch = (b.notes || "").match(
       /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
@@ -191,6 +222,7 @@ export async function getSchedulePageData(): Promise<{
       endDate: b.endDate,
       endTime: b.returnTime || "09:00",
       dailyRate: Number(b.dailyRate || 0),
+      serviceMode: bMode,
       status,
     });
   }

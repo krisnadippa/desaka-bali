@@ -23,7 +23,14 @@ import { useToast } from "@/components/admin/Toast";
 import DatePickerField from "@/components/DatePickerField";
 import type { ScheduleEntry, ScheduleVehicle } from "./page";
 
-type StatusFilter = "all" | "to_deliver" | "active" | "pending" | "overdue" | "returned";
+type StatusFilter =
+  | "all"
+  | "to_deliver"
+  | "with_driver"
+  | "active"
+  | "pending"
+  | "overdue"
+  | "returned";
 
 const STATUS_META: Record<
   ScheduleEntry["status"],
@@ -45,6 +52,12 @@ const STATUS_META: Record<
     barClass: "bg-orange-100 border-orange-500 text-orange-950 hover:bg-orange-200",
     badgeClass: "bg-orange-100 text-orange-800 border-orange-300",
     dotClass: "bg-orange-500",
+  },
+  with_driver: {
+    label: "Dengan Driver",
+    barClass: "bg-purple-100 border-purple-400 text-purple-950 hover:bg-purple-200",
+    badgeClass: "bg-purple-100 text-purple-800 border-purple-200",
+    dotClass: "bg-purple-500",
   },
   active: {
     label: "Sudah Dikirim (Nyambung)",
@@ -550,6 +563,7 @@ export default function ScheduleClient({
               [
                 { value: "all", label: "Semua" },
                 { value: "to_deliver", label: "Harus Dikirim" },
+                { value: "with_driver", label: "Dengan Driver" },
                 { value: "active", label: "Sudah Dikirim" },
                 { value: "pending", label: "Menunggu ACC" },
                 { value: "overdue", label: "Terlambat" },
@@ -573,7 +587,9 @@ export default function ScheduleClient({
 
           {/* Legend */}
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-            {(["to_deliver", "active", "pending", "overdue", "returned"] as ScheduleEntry["status"][]).map(
+            {(
+              ["to_deliver", "with_driver", "active", "pending", "overdue", "returned"] as ScheduleEntry["status"][]
+            ).map(
               (key) => (
                 <span key={key} className="inline-flex items-center gap-1.5">
                   <span className={`w-2.5 h-2.5 rounded-full ${STATUS_META[key].dotClass}`} />
@@ -744,6 +760,11 @@ export default function ScheduleClient({
                                     {showKirimTag && (
                                       <span className="px-1 py-0.5 rounded bg-orange-600 text-white text-[9px] font-extrabold uppercase leading-none shrink-0">
                                         Kirim
+                                      </span>
+                                    )}
+                                    {entry.status === "with_driver" && (
+                                      <span className="px-1 py-0.5 rounded bg-purple-600 text-white text-[9px] font-extrabold uppercase leading-none shrink-0">
+                                        Driver
                                       </span>
                                     )}
                                     <span className="truncate">
