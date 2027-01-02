@@ -7,6 +7,8 @@ import { enrichBookingsWithInvoices } from "@/lib/booking-sync";
 import { logActivity } from "@/lib/activity-log";
 import { sendPushToRoles } from "@/lib/web-push";
 import { getBookedRangesByVehicle, getRangesForVehicle } from "@/lib/vehicle-schedule";
+import { listContracts, updateContract } from "@/lib/rental-storage";
+import { extractPlateFromDescription } from "@/lib/vehicle-meta";
 import {
   createBooking,
   deleteBooking,
@@ -383,6 +385,8 @@ export async function PUT(request: NextRequest) {
         : existing.serviceMode;
     const notes = body?.notes !== undefined ? (body.notes ? String(body.notes).trim() : null) : existing.notes;
 
+    const finalEndDate = endDate || startDate;
+
     const updated = await updateBooking(id, {
       customerName,
       customerPhone,
@@ -392,7 +396,7 @@ export async function PUT(request: NextRequest) {
       vehicleName,
       startDate,
       pickupTime,
-      endDate: endDate || startDate,
+      endDate: finalEndDate,
       returnTime,
       durationDays,
       dailyRate,
@@ -401,9 +405,132 @@ export async function PUT(request: NextRequest) {
       notes,
     });
 
+    // Sinkronkan perubahan booking ke Invoice terkait (jika sudah ada)
+    let syncedGrandTotal = totalPrice;
+    let syncedInvoiceId = existing.invoiceId || null;
+    const invNumTarget = existing.invoiceNumber || existing.bookingCode;
+    const linkedInvoice: any = syncedInvoiceId
+      ? await prisma.invoice.findUnique({
+          where: { id: syncedInvoiceId },
+          include: { items: true },
+        })
+      : invNumTarget
+        ? await prisma.invoice.findFirst({
+            where: { invoiceNumber: invNumTarget },
+            include: { items: true },
+          })
+        : null;
+
+    if (linkedInvoice) {
+      syncedInvoiceId = linkedInvoice.id;
+      const invStart = new Date(`${startDate}T12:00:00.000Z`);
+      const invEnd = new Date(`${finalEndDate}T12:00:00.000Z`);
+      const items: any[] = Array.isArray(linkedInvoice.items) ? linkedInvoice.items : [];
+      const firstVehItem = items.find((it) => it.type === "Kendaraan");
+      const sameVehicle =
+        firstVehItem &&
+        (firstVehItem.name || "").trim().toLowerCase() === vehicleName.toLowerCase();
+      const existingPlate = sameVehicle
+        ? extractPlateFromDescription(firstVehItem?.description)
+        : "";
+      const isBackup =
+        sameVehicle &&
+        (firstVehItem?.description || "").toLowerCase().includes("unit cadangan");
+      const nextVehDesc = `${startDate} (${pickupTime}) s/d ${finalEndDate} (${returnTime}) • ${deliveryLocation} [${
+        serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"
+      }]${existingPlate ? ` [Plat: ${existingPlate}]` : ""}${isBackup ? " [Unit Cadangan]" : ""}`;
+
+      if (firstVehItem) {
+        await prisma.invoiceItem.update({
+          where: { id: firstVehItem.id },
+          data: {
+            name: vehicleName,
+            description: nextVehDesc,
+            quantity: durationDays,
+            price: dailyRate,
+            subtotal: totalPrice,
+          },
+        });
+      }
+
+      const otherItemsTotal = items
+        .filter((it) => it.id !== firstVehItem?.id)
+        .reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0);
+      const nextSubtotal = (firstVehItem ? totalPrice : 0) + otherItemsTotal;
+      const discount = Number(linkedInvoice.discount || 0);
+      const tax = Number(linkedInvoice.tax || 0);
+      const nextGrandTotal = Math.max(0, nextSubtotal - discount + tax);
+      syncedGrandTotal = nextGrandTotal;
+
+      const dpAmount = Number(linkedInvoice.dpAmount || 0);
+      const nextRemaining =
+        linkedInvoice.paymentType === "DP" && !linkedInvoice.paidFull
+          ? Math.max(0, nextGrandTotal - dpAmount)
+          : 0;
+      const collected =
+        linkedInvoice.paidFull || linkedInvoice.status === "Paid"
+          ? nextGrandTotal
+          : dpAmount;
+      const nextNetProfit = collected - Number(linkedInvoice.totalExpense || 0);
+
+      await prisma.invoice.update({
+        where: { id: linkedInvoice.id },
+        data: {
+          customerName,
+          customerPhone,
+          invoiceDate: Number.isNaN(invStart.getTime()) ? linkedInvoice.invoiceDate : invStart,
+          dueDate: Number.isNaN(invEnd.getTime()) ? linkedInvoice.dueDate : invEnd,
+          notes: `Tanggal Sewa: ${startDate} (${pickupTime}) • Tanggal Kembali: ${finalEndDate} (${returnTime}) • Alamat Pengiriman: ${deliveryLocation}${
+            notes ? ` • Catatan: ${notes}` : ""
+          }`,
+          subtotal: nextSubtotal,
+          grandTotal: nextGrandTotal,
+          remainingAmount: nextRemaining,
+          netProfit: nextNetProfit,
+        },
+      });
+    }
+
+    // Sinkronkan perubahan booking ke Agreement / RentalContract terkait (jika sudah ada)
+    const contractsRes = await listContracts({ all: true }).catch(() => ({ list: [] as any[] }));
+    const matchedContracts = contractsRes.list.filter(
+      (c: any) =>
+        (syncedInvoiceId && c.data?.invoiceId === syncedInvoiceId) ||
+        (invNumTarget && c.data?.invoiceNumber === invNumTarget)
+    );
+    for (const c of matchedContracts) {
+      const sameVeh =
+        (c.data?.vehicleType || "").trim().toLowerCase() === vehicleName.toLowerCase();
+      await updateContract(c.id, {
+        ...c.data,
+        renterName: customerName,
+        renterPhone: customerPhone,
+        vehicleType: vehicleName,
+        policeNumber: sameVeh ? c.data?.policeNumber || "" : "",
+        startDate,
+        startTime: pickupTime,
+        endDate: finalEndDate,
+        endTime: returnTime,
+        durationDays,
+        dailyRate,
+        totalCost: syncedGrandTotal,
+        deliveryLocation,
+        mapsUrl: mapsUrl || "",
+      });
+    }
+
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/bookings/schedule");
+    revalidatePath("/admin/invoice/list");
+    if (syncedInvoiceId) {
+      revalidatePath(`/admin/invoice/${syncedInvoiceId}`);
+    }
+    revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
     revalidatePath("/kendaraan");
+    if (existing.vehicleId && existing.vehicleId !== vehicleId) {
+      revalidatePath(`/kendaraan/${existing.vehicleId}`);
+    }
     if (vehicleId) {
       revalidatePath(`/kendaraan/${vehicleId}`);
     }
