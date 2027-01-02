@@ -464,6 +464,34 @@ export async function saveInvoice(rawData: any) {
           amountPaidNow: nextPaidNow,
         });
 
+        const nextContractVehName =
+          (vehicleItem ? vehicleItem.name || vehicleItem.itemName : undefined) ||
+          linked.data.vehicleName;
+        let linkedVehicleId = linked.data.vehicleId || "";
+        if (vehicleItem) {
+          const isBackupContractItem = (vehicleItem.description || "")
+            .toLowerCase()
+            .includes("unit cadangan");
+          if (isBackupContractItem) {
+            linkedVehicleId = "__backup__";
+          } else {
+            const vehRow = await prisma.vehicle.findFirst({
+              where: { name: nextContractVehName },
+            });
+            if (vehRow?.id) {
+              linkedVehicleId = vehRow.id;
+            } else if (
+              (linked.data.vehicleName || "").trim().toLowerCase() !==
+              nextContractVehName.trim().toLowerCase()
+            ) {
+              linkedVehicleId = "";
+            }
+          }
+        }
+        const sameContractVeh =
+          (linked.data.vehicleName || "").trim().toLowerCase() ===
+          nextContractVehName.trim().toLowerCase();
+
         await updateContract(linked.id, {
           ...linked.data,
           invoiceId: savedId,
@@ -482,10 +510,10 @@ export async function saveInvoice(rawData: any) {
           endDate: rawData.rentalEndDate || linked.data.endDate,
           startTime: rawData.pickupTime || linked.data.startTime,
           endTime: rawData.returnTime || linked.data.endTime,
-          vehicleName:
-            (vehicleItem ? vehicleItem.name || vehicleItem.itemName : undefined) ||
-            linked.data.vehicleName,
-          policeNumber: extractedPlate || linked.data.policeNumber,
+          vehicleId: linkedVehicleId,
+          vehicleName: nextContractVehName,
+          policeNumber:
+            extractedPlate || (sameContractVeh ? linked.data.policeNumber : ""),
           dailyRate: nextDailyRate,
           additionalCharge: nextAdditionalCharge,
           discount: nextDiscount,
@@ -564,6 +592,7 @@ export async function saveInvoice(rawData: any) {
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/bookings/schedule");
     revalidatePath("/admin/agreement");
+    revalidatePath("/admin/agreement/schedule");
     revalidatePath("/admin/reports");
     revalidatePath("/kendaraan");
     return savedResult || { id: savedId, invoiceNumber: data.invoiceNumber };

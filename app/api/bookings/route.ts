@@ -563,6 +563,10 @@ export async function PUT(request: NextRequest) {
         ...c.data,
         renterName: customerName,
         phone: customerPhone,
+        vehicleId:
+          vehicleId === "__backup__"
+            ? "__backup__"
+            : vehicleId || (sameVeh ? c.data?.vehicleId || "" : ""),
         vehicleName,
         policeNumber: editedPlate || (sameVeh ? c.data?.policeNumber || "" : ""),
         startDate,

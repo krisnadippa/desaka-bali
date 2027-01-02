@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
-import { deleteBooking, listBookings } from "@/lib/booking-storage";
+import { deleteBooking, listBookings, updateBooking } from "@/lib/booking-storage";
 import { extractDriverModeFromDescription, extractPlateFromDescription } from "@/lib/vehicle-meta";
 import { RentalFormData } from "@/lib/rental-agreement";
 import { logActivity } from "@/lib/activity-log";
@@ -344,7 +344,165 @@ export async function POST(request: NextRequest) {
           ? incomingData.carPhotos.slice(0, 5)
           : existing.data.carPhotos,
       };
+
+      const nextVehName = (merged.vehicleName || "").trim();
+      const prevVehName = (existing.data.vehicleName || "").trim();
+      const vehNameChanged =
+        Boolean(nextVehName) &&
+        nextVehName.toLowerCase() !== prevVehName.toLowerCase();
+
+      if (merged.vehicleId !== "__backup__") {
+        if (
+          isDatabaseEnabled &&
+          nextVehName &&
+          (vehNameChanged || !merged.vehicleId || merged.vehicleId === existing.data.vehicleId && vehNameChanged)
+        ) {
+          const matchedVeh = await prisma.vehicle
+            .findFirst({ where: { name: nextVehName } })
+            .catch(() => null);
+          if (matchedVeh?.id) {
+            merged.vehicleId = matchedVeh.id;
+          } else if (vehNameChanged && incomingData.vehicleId === undefined) {
+            merged.vehicleId = "";
+          }
+        }
+      }
+
       const updated = await updateContract(id, merged);
+
+      if (updated) {
+        const d = updated.data;
+        const allBookings = await listBookings().catch(() => []);
+        const matchedBookings = allBookings.filter(
+          (b) =>
+            (d.invoiceId && b.invoiceId === d.invoiceId) ||
+            (d.invoiceNumber &&
+              (b.invoiceNumber === d.invoiceNumber || b.bookingCode === d.invoiceNumber))
+        );
+        for (const b of matchedBookings) {
+          await updateBooking(b.id, {
+            customerName: d.renterName || b.customerName,
+            customerPhone: d.phone || b.customerPhone,
+            deliveryLocation: d.deliveryLocation || d.address || b.deliveryLocation,
+            mapsUrl: d.mapsUrl !== undefined ? d.mapsUrl || null : b.mapsUrl,
+            vehicleId: d.vehicleId ?? b.vehicleId,
+            vehicleName: d.vehicleName || b.vehicleName,
+            startDate: d.startDate || b.startDate,
+            pickupTime: d.startTime || b.pickupTime,
+            endDate: d.endDate || b.endDate,
+            returnTime: d.endTime || b.returnTime,
+            durationDays: Math.max(1, Number(d.durationDays || b.durationDays || 1)),
+            dailyRate: Number(d.dailyRate ?? b.dailyRate ?? 0),
+            totalPrice: Number(d.totalRental ?? b.totalPrice ?? 0),
+          }).catch(() => null);
+        }
+
+        if (isDatabaseEnabled && (d.invoiceId || d.invoiceNumber)) {
+          const linkedInvoice = await prisma.invoice
+            .findFirst({
+              where: d.invoiceId
+                ? { id: d.invoiceId }
+                : { invoiceNumber: d.invoiceNumber },
+              include: { items: true },
+            })
+            .catch(() => null);
+
+          if (linkedInvoice) {
+            const firstVehItem = linkedInvoice.items.find((it) => {
+              const nameL = (it.name || "").toLowerCase();
+              const descL = (it.description || "").toLowerCase();
+              return (
+                !nameL.includes("antar") &&
+                !nameL.includes("ongkir") &&
+                !nameL.includes("delivery") &&
+                !descL.includes("antar") &&
+                !descL.includes("ongkir")
+              );
+            });
+
+            const dur = Math.max(1, Number(d.durationDays || 1));
+            const rate = Math.max(0, Number(d.dailyRate || 0));
+            const vehSubtotal = rate * dur;
+
+            if (firstVehItem) {
+              const rawDesc = firstVehItem.description || "";
+              const cleanPlate = (d.policeNumber || "").trim();
+              let nextDesc = rawDesc;
+              if (cleanPlate) {
+                if (/Plat:\s*[^•\n]+/i.test(nextDesc)) {
+                  nextDesc = nextDesc.replace(/Plat:\s*[^•\n]+/i, `Plat: ${cleanPlate}`);
+                } else {
+                  nextDesc = nextDesc ? `${nextDesc} • Plat: ${cleanPlate}` : `Plat: ${cleanPlate}`;
+                }
+              } else if (vehNameChanged) {
+                nextDesc = nextDesc.replace(/\s*•?\s*Plat:\s*[^•\n]+/gi, "").trim();
+              }
+
+              await prisma.invoiceItem.update({
+                where: { id: firstVehItem.id },
+                data: {
+                  name: d.vehicleName || firstVehItem.name,
+                  description: nextDesc,
+                  quantity: dur,
+                  price: rate,
+                  subtotal: vehSubtotal,
+                },
+              });
+            }
+
+            const otherItemsTotal = linkedInvoice.items
+              .filter((it) => it.id !== firstVehItem?.id)
+              .reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0);
+            const nextSubtotal = (firstVehItem ? vehSubtotal : 0) + otherItemsTotal;
+            const nextDiscount = Number(d.discount ?? linkedInvoice.discount ?? 0);
+            const tax = Number(linkedInvoice.tax || 0);
+            const nextGrandTotal = Math.max(0, nextSubtotal - nextDiscount + tax);
+            const dpAmount = Number(linkedInvoice.dpAmount || 0);
+            const nextRemaining =
+              linkedInvoice.paymentType === "DP" && !linkedInvoice.paidFull
+                ? Math.max(0, nextGrandTotal - dpAmount)
+                : 0;
+            const collected =
+              linkedInvoice.paidFull || linkedInvoice.status === "Paid"
+                ? nextGrandTotal
+                : dpAmount;
+            const nextNetProfit = collected - Number(linkedInvoice.totalExpense || 0);
+
+            const invStart = d.startDate ? new Date(`${d.startDate}T00:00:00.000Z`) : null;
+            const invEnd = d.endDate ? new Date(`${d.endDate}T00:00:00.000Z`) : null;
+
+            await prisma.invoice.update({
+              where: { id: linkedInvoice.id },
+              data: {
+                customerName: d.renterName || linkedInvoice.customerName,
+                customerPhone: d.phone ?? linkedInvoice.customerPhone,
+                customerEmail: d.email ?? linkedInvoice.customerEmail,
+                invoiceDate:
+                  invStart && !Number.isNaN(invStart.getTime())
+                    ? invStart
+                    : linkedInvoice.invoiceDate,
+                dueDate:
+                  invEnd && !Number.isNaN(invEnd.getTime())
+                    ? invEnd
+                    : linkedInvoice.dueDate,
+                subtotal: nextSubtotal,
+                discount: nextDiscount,
+                grandTotal: nextGrandTotal,
+                remainingAmount: nextRemaining,
+                netProfit: nextNetProfit,
+              },
+            });
+          }
+        }
+
+        revalidatePath("/admin/agreement");
+        revalidatePath("/admin/agreement/schedule");
+        revalidatePath("/admin/bookings");
+        revalidatePath("/admin/bookings/schedule");
+        revalidatePath("/admin/invoice/list");
+        revalidatePath("/kendaraan");
+      }
+
       const actor = await getSessionUser();
       if (actor && updated) {
         const returnedJustMarked = !existing.data.returned && Boolean(updated.data.returned);

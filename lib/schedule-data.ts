@@ -118,6 +118,20 @@ export async function getSchedulePageData(): Promise<{
     };
   });
 
+  const vehicleIdByName = new Map<string, string>();
+  for (const v of vehicles) {
+    vehicleIdByName.set(v.name.trim().toLowerCase(), v.id);
+  }
+  const resolveVehicleId = (
+    rawId: string | undefined | null,
+    rawName: string | undefined | null
+  ): string => {
+    if (rawId === "__backup__") return "__backup__";
+    const byName = rawName ? vehicleIdByName.get(rawName.trim().toLowerCase()) : undefined;
+    if (byName) return byName;
+    return rawId || "";
+  };
+
   const entries: ScheduleEntry[] = [];
   const seenKeys = new Set<string>();
 
@@ -156,7 +170,7 @@ export async function getSchedulePageData(): Promise<{
       source: "contract",
       contractId: c.id,
       invoiceNumber: d.invoiceNumber,
-      vehicleId: d.vehicleId || "",
+      vehicleId: resolveVehicleId(d.vehicleId, d.vehicleName),
       vehicleName: d.vehicleName || "Kendaraan",
       policeNumber: d.policeNumber || "",
       customerName: d.renterName || "Customer",
@@ -210,7 +224,7 @@ export async function getSchedulePageData(): Promise<{
       source: "booking",
       bookingId: b.id,
       invoiceNumber: b.invoiceNumber || b.bookingCode,
-      vehicleId: b.vehicleId || "",
+      vehicleId: resolveVehicleId(b.vehicleId, b.vehicleName),
       vehicleName: b.vehicleName || "Kendaraan",
       policeNumber: resolvedPlate.toUpperCase(),
       customerName: b.customerName || "Customer",
