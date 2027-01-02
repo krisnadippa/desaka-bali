@@ -60,6 +60,7 @@ export interface DatePickerFieldProps {
   align?: "left" | "right";
   bookedRanges?: { startDate: string; endDate: string }[];
   totalUnits?: number;
+  allowPast?: boolean;
 }
 
 export default function DatePickerField({
@@ -71,11 +72,12 @@ export default function DatePickerField({
   align = "left",
   bookedRanges = [],
   totalUnits = 1,
+  allowPast = false,
 }: DatePickerFieldProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const todayIso = useMemo(() => getTodayIso(), []);
-  const effectiveMin = min || todayIso;
+  const effectiveMin = min || (allowPast ? "" : todayIso);
 
   const [cursor, setCursor] = useState(() => {
     const base = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : todayIso;
@@ -197,7 +199,7 @@ export default function DatePickerField({
             {cells.map((day, idx) => {
               if (day === null) return <div key={`e-${idx}`} className="h-9" />;
               const iso = toIsoDate(cursor.year, cursor.month, day);
-              const isPastOrBelowMin = iso < effectiveMin;
+              const isPastOrBelowMin = Boolean(effectiveMin && iso < effectiveMin);
               const isFull = isDateFull(iso);
               const disabled = isPastOrBelowMin || isFull;
               const isSelected = value === iso;

@@ -198,11 +198,14 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
                 <p className={`font-semibold text-[13px] ${isLateFee ? "text-rose-700" : "text-slate-800"}`}>
                   {item.name}
                 </p>
-                {item.description && (
-                  <p className={`text-[11.5px] mt-0.5 ${isLateFee ? "text-rose-500" : "text-slate-400"}`}>
-                    {item.description}
-                  </p>
-                )}
+                {(() => {
+                  const cleanDesc = (item.description || "").replace(/\s*\[Unit Cadangan\]/gi, "").trim();
+                  return cleanDesc ? (
+                    <p className={`text-[11.5px] mt-0.5 ${isLateFee ? "text-rose-500" : "text-slate-400"}`}>
+                      {cleanDesc}
+                    </p>
+                  ) : null;
+                })()}
               </td>
               <td className="px-4 py-3 border-b border-slate-200">
                 <span
@@ -375,14 +378,17 @@ export default function InvoicePrint({ invoice, showExpense = false }: InvoicePr
       <div className="mt-auto print:pt-16 avoid-break">
         <div className="grid grid-cols-2 gap-6 pt-5 border-t-2 border-slate-800">
           <div>
-            {invoice.notes && (
-              <>
-                <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2">
-                  Notes
-                </p>
-                <p className="text-[12.5px] text-slate-600 leading-relaxed">{invoice.notes}</p>
-              </>
-            )}
+            {(() => {
+              const cleanNotes = (invoice.notes || "").replace(/\s*•?\s*Unit Cadangan(?::\s*[^•\n]+)?/gi, "").trim();
+              return cleanNotes ? (
+                <>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2">
+                    Notes
+                  </p>
+                  <p className="text-[12.5px] text-slate-600 leading-relaxed">{cleanNotes}</p>
+                </>
+              ) : null;
+            })()}
             <div className="mt-3">
               <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2">
                 Payment Terms

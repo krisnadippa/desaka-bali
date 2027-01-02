@@ -20,6 +20,7 @@ import { calculateLateFee, formatWhatsAppNumber } from "@/lib/rental-agreement";
 import { formatRupiah } from "@/lib/admin-data";
 import { CurrencyInput } from "@/components/admin/FormFields";
 import { useToast } from "@/components/admin/Toast";
+import DatePickerField from "@/components/DatePickerField";
 import type { ScheduleEntry, ScheduleVehicle } from "./page";
 
 type StatusFilter = "all" | "active" | "pending" | "overdue" | "returned";
@@ -435,6 +436,16 @@ export default function ScheduleClient({
             >
               <ChevronRight size={16} />
             </button>
+            <div className="w-40">
+              <DatePickerField
+                value={windowStart}
+                onChange={(val) => {
+                  if (val) setWindowStart(val);
+                }}
+                allowPast
+                placeholder="Pilih tanggal"
+              />
+            </div>
             <span className="ml-1 text-[13px] font-semibold text-slate-800">
               {formatFullIndoDate(windowStart)} – {formatFullIndoDate(windowEnd)}
             </span>
@@ -587,10 +598,13 @@ export default function ScheduleClient({
                   const { dayName, dayNum, month } = formatShortDate(day);
                   const isToday = day === todayDate;
                   return (
-                    <div
+                    <button
                       key={day}
-                      className={`py-2 px-1 text-center border-r border-slate-200/70 last:border-r-0 ${
-                        isToday ? "bg-orange-50" : ""
+                      type="button"
+                      onClick={() => setWindowStart(day)}
+                      title={`Mulai jadwal dari ${formatFullIndoDate(day)}`}
+                      className={`py-2 px-1 text-center border-r border-slate-200/70 last:border-r-0 transition-colors cursor-pointer ${
+                        isToday ? "bg-orange-50 hover:bg-orange-100/80" : "hover:bg-orange-50/70"
                       }`}
                     >
                       <div
@@ -608,7 +622,7 @@ export default function ScheduleClient({
                         {dayNum}
                       </div>
                       <div className="text-[10px] text-slate-400">{month}</div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

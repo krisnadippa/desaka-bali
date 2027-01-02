@@ -97,32 +97,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check checkout-day-free availability across active agreements, approved bookings & invoices
-    const [bookedMap, matchedVehicle] = await Promise.all([
-      getBookedRangesByVehicle(),
-      vehicleId
-        ? prisma.vehicle.findUnique({ where: { id: vehicleId } })
-        : prisma.vehicle.findFirst({ where: { name: vehicleName } }),
-    ]);
-    const totalUnits = Math.max(1, Number((matchedVehicle as any)?.totalUnits || 1));
-    const existingRanges = getRangesForVehicle(bookedMap, vehicleId, vehicleName);
-    if (
-      !isRangeAvailableWithTime(
-        existingRanges,
-        totalUnits,
-        startDate,
-        pickupTime,
-        endDate || startDate,
-        returnTime
-      )
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Unit pada tanggal dan jam tersebut masih dipakai penyewa sebelumnya. Silakan pilih jam setelah pengembalian atau tanggal lain.",
-        },
-        { status: 409 }
-      );
+    const isBackupBooking = vehicleId === "__backup__";
+
+    if (!isBackupBooking) {
+      // Check checkout-day-free availability across active agreements, approved bookings & invoices
+      const [bookedMap, matchedVehicle] = await Promise.all([
+        getBookedRangesByVehicle(),
+        vehicleId
+          ? prisma.vehicle.findUnique({ where: { id: vehicleId } })
+          : prisma.vehicle.findFirst({ where: { name: vehicleName } }),
+      ]);
+      const totalUnits = Math.max(1, Number((matchedVehicle as any)?.totalUnits || 1));
+      const existingRanges = getRangesForVehicle(bookedMap, vehicleId, vehicleName);
+      if (
+        !isRangeAvailableWithTime(
+          existingRanges,
+          totalUnits,
+          startDate,
+          pickupTime,
+          endDate || startDate,
+          returnTime
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Unit pada tanggal dan jam tersebut masih dipakai penyewa sebelumnya. Silakan pilih jam setelah pengembalian atau tanggal lain.",
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const booking = await createBooking({
@@ -197,7 +201,14 @@ export async function PATCH(request: NextRequest) {
     const backupPlate = String(body?.backupPlate || "").trim().toUpperCase();
 
     if (action === "approve") {
-      if (existing.status !== "Approved") {
+      const isBackupUnit = existing.vehicleId === "__backup__";
+      const notePlateMatch = (existing.notes || "").match(
+        /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+      );
+      const effectiveBackupPlate =
+        backupPlate || (notePlateMatch ? notePlateMatch[1].trim().toUpperCase() : "");
+
+      if (existing.status !== "Approved" && !isBackupUnit) {
         const [bookedMap, matchedVehicle] = await Promise.all([
           getBookedRangesByVehicle(),
           existing.vehicleId
@@ -272,7 +283,7 @@ export async function PATCH(request: NextRequest) {
                 {
                   type: "Kendaraan",
                   name: existing.vehicleName,
-                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]${backupPlate ? ` [Plat: ${backupPlate}] [Unit Cadangan]` : ""}`,
+                  description: `${existing.startDate} (${existing.pickupTime}) s/d ${existing.endDate} (${existing.returnTime}) • ${existing.deliveryLocation} [${existing.serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"}]${effectiveBackupPlate ? ` [Plat: ${effectiveBackupPlate}]` : ""}${isBackupUnit || backupPlate ? " [Unit Cadangan]" : ""}`,
                   quantity: existing.durationDays,
                   price: existing.dailyRate,
                   subtotal: existing.totalPrice,
@@ -430,12 +441,16 @@ export async function PUT(request: NextRequest) {
       const sameVehicle =
         firstVehItem &&
         (firstVehItem.name || "").trim().toLowerCase() === vehicleName.toLowerCase();
-      const existingPlate = sameVehicle
-        ? extractPlateFromDescription(firstVehItem?.description)
-        : "";
       const isBackup =
-        sameVehicle &&
-        (firstVehItem?.description || "").toLowerCase().includes("unit cadangan");
+        vehicleId === "__backup__" ||
+        (sameVehicle &&
+          (firstVehItem?.description || "").toLowerCase().includes("unit cadangan"));
+      const notePlateMatch = (notes || "").match(
+        /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+      );
+      const existingPlate =
+        (notePlateMatch ? notePlateMatch[1].trim().toUpperCase() : "") ||
+        (sameVehicle ? extractPlateFromDescription(firstVehItem?.description) : "");
       const nextVehDesc = `${startDate} (${pickupTime}) s/d ${finalEndDate} (${returnTime}) • ${deliveryLocation} [${
         serviceMode === "with_driver" ? "Dengan Driver" : "Lepas Kunci"
       }]${existingPlate ? ` [Plat: ${existingPlate}]` : ""}${isBackup ? " [Unit Cadangan]" : ""}`;
@@ -500,12 +515,12 @@ export async function PUT(request: NextRequest) {
     );
     for (const c of matchedContracts) {
       const sameVeh =
-        (c.data?.vehicleType || "").trim().toLowerCase() === vehicleName.toLowerCase();
+        (c.data?.vehicleName || "").trim().toLowerCase() === vehicleName.toLowerCase();
       await updateContract(c.id, {
         ...c.data,
         renterName: customerName,
-        renterPhone: customerPhone,
-        vehicleType: vehicleName,
+        phone: customerPhone,
+        vehicleName,
         policeNumber: sameVeh ? c.data?.policeNumber || "" : "",
         startDate,
         startTime: pickupTime,

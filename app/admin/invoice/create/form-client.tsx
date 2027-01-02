@@ -279,6 +279,22 @@ export default function InvoiceForm({
   };
 
   const applyCatalogSelection = (itemId: string, type: ItemType, selectedId: string) => {
+    if (type === "Kendaraan" && selectedId === "__backup__") {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === itemId
+            ? {
+                ...item,
+                name: "",
+                description: "[Unit Cadangan]",
+                price: 0,
+                subtotal: 0,
+              }
+            : item
+        )
+      );
+      return;
+    }
     const selected = (catalogByType[type] || []).find((opt) => opt.id === selectedId);
     if (!selected) return;
     setItems((prev) =>
@@ -631,7 +647,12 @@ export default function InvoiceForm({
                             {catalogLabelByType[item.type] || "Choose Item"}
                           </label>
                           <select
-                            value={(catalogByType[item.type] || []).find((opt) => opt.name === item.name)?.id || ""}
+                            value={
+                              item.type === "Kendaraan" &&
+                              (item.description || "").toLowerCase().includes("unit cadangan")
+                                ? "__backup__"
+                                : (catalogByType[item.type] || []).find((opt) => opt.name === item.name)?.id || ""
+                            }
                             onChange={(e) => applyCatalogSelection(item.id, item.type, e.target.value)}
                             className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
                           >
@@ -641,6 +662,9 @@ export default function InvoiceForm({
                                 {opt.name} — {formatRupiah(opt.price)}
                               </option>
                             ))}
+                            {item.type === "Kendaraan" && (
+                              <option value="__backup__">Kendaraan Lain / Cadangan (Input Manual)</option>
+                            )}
                           </select>
                         </div>
                       )}
@@ -655,9 +679,12 @@ export default function InvoiceForm({
                           className="w-full px-3 py-2.5 text-[13px] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400" />
                       </div>
                       {item.type === "Kendaraan" && (() => {
-                        const matchedVeh = (catalogByType["Kendaraan"] || []).find(
-                          (opt) => opt.name === item.name
-                        );
+                        const isBackupItem = (item.description || "").toLowerCase().includes("unit cadangan");
+                        const matchedVeh = isBackupItem
+                          ? undefined
+                          : (catalogByType["Kendaraan"] || []).find(
+                              (opt) => opt.name === item.name
+                            );
                         const plates = matchedVeh?.plateNumbers || [];
                         const monthly = matchedVeh?.monthlyPrice || 0;
                         const currentPlate = extractPlateFromDescription(item.description);
@@ -734,7 +761,7 @@ export default function InvoiceForm({
                                 </option>
                               </select>
                             </div>
-                            {plates.length > 0 && (
+                            {plates.length > 0 ? (
                               <div>
                                 <label className="block text-[12px] font-medium text-slate-600 mb-1">
                                   Pilih Plat Nomor
@@ -751,14 +778,39 @@ export default function InvoiceForm({
                                   className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
                                 >
                                   <option value="">-- Pilih Plat (Opsional) --</option>
-                                  {plates.map((plate) => (
-                                    <option key={plate} value={plate}>
-                                      {plate}
+                                  {plates.map((p) => (
+                                    <option key={p} value={p}>
+                                      {p}
                                     </option>
                                   ))}
                                 </select>
                               </div>
-                            )}
+                            ) : isBackupItem ? (
+                              <div>
+                                <label className="block text-[12px] font-medium text-slate-600 mb-1">
+                                  Plat Nomor / DK (Unit Cadangan)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={currentPlate}
+                                  onChange={(e) => {
+                                    const nextDesc = upsertPlateInDescription(
+                                      item.description,
+                                      e.target.value.toUpperCase()
+                                    );
+                                    updateItem(
+                                      item.id,
+                                      "description",
+                                      nextDesc.toLowerCase().includes("unit cadangan")
+                                        ? nextDesc
+                                        : `${nextDesc} [Unit Cadangan]`.trim()
+                                    );
+                                  }}
+                                  placeholder="Contoh: DK 1234 XX"
+                                  className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
+                                />
+                              </div>
+                            ) : null}
                             {monthly > 0 && (
                               <div className="flex items-end">
                                 <button
@@ -850,6 +902,7 @@ export default function InvoiceForm({
                       }}
                       bookedRanges={activeBookedRanges}
                       totalUnits={activeTotalUnits}
+                      allowPast
                       placeholder="Pilih tanggal ambil"
                     />
                   </div>
@@ -890,6 +943,7 @@ export default function InvoiceForm({
                       }}
                       bookedRanges={activeBookedRanges}
                       totalUnits={activeTotalUnits}
+                      allowPast
                       placeholder="Pilih tanggal kembali"
                     />
                   </div>

@@ -326,10 +326,42 @@ export async function saveInvoice(rawData: any) {
       );
 
       if (matchedBooking) {
+        const isBackupItem = (vehicleItem?.description || "")
+          .toLowerCase()
+          .includes("unit cadangan");
+        let nextVehicleId = isBackupItem ? "__backup__" : matchedBooking.vehicleId;
+        const nextVehicleName =
+          (vehicleItem ? vehicleItem.name || vehicleItem.itemName : undefined) ||
+          matchedBooking.vehicleName;
+        if (
+          !isBackupItem &&
+          nextVehicleName &&
+          nextVehicleName.trim().toLowerCase() !==
+            (matchedBooking.vehicleName || "").trim().toLowerCase()
+        ) {
+          const matchedVeh = await prisma.vehicle.findFirst({
+            where: { name: nextVehicleName },
+          });
+          if ((matchedVeh as any)?.id) {
+            nextVehicleId = (matchedVeh as any).id;
+          }
+        }
+
         await updateBooking(matchedBooking.id, {
           status: paySummary.isCancelled ? "Cancelled" : matchedBooking.status,
           paymentStatus: paySummary.paymentStatus,
           paidAmount: paySummary.paidAmount,
+          customerName: data.customerName || matchedBooking.customerName,
+          customerPhone: data.customerPhone || matchedBooking.customerPhone,
+          vehicleId: nextVehicleId,
+          vehicleName: nextVehicleName,
+          durationDays: vehicleItem
+            ? Math.max(1, Number(vehicleItem.quantity || 1))
+            : matchedBooking.durationDays,
+          dailyRate: vehicleItem
+            ? Number(vehicleItem.price ?? matchedBooking.dailyRate ?? 0)
+            : matchedBooking.dailyRate,
+          totalPrice: Number(data.grandTotal ?? matchedBooking.totalPrice ?? 0),
           serviceMode: vehicleItem ? vehicleServiceMode : matchedBooking.serviceMode,
           deliveryLocation:
             rawData.deliveryLocation?.trim() || matchedBooking.deliveryLocation,
@@ -341,6 +373,7 @@ export async function saveInvoice(rawData: any) {
           endDate: rawData.rentalEndDate || matchedBooking.endDate,
           pickupTime: rawData.pickupTime || matchedBooking.pickupTime,
           returnTime: rawData.returnTime || matchedBooking.returnTime,
+          notes: rawData.notes !== undefined ? rawData.notes?.trim() || null : matchedBooking.notes,
           invoiceId: savedId,
           invoiceNumber: data.invoiceNumber,
         });
@@ -355,9 +388,14 @@ export async function saveInvoice(rawData: any) {
           endObj.setUTCDate(endObj.getUTCDate() + qty);
           endIso = endObj.toISOString().split("T")[0];
         }
-        const matchedVeh = await prisma.vehicle.findFirst({
-          where: { name: vehicleItem.name || vehicleItem.itemName || "" },
-        });
+        const isBackupItem = (vehicleItem.description || "")
+          .toLowerCase()
+          .includes("unit cadangan");
+        const matchedVeh = isBackupItem
+          ? null
+          : await prisma.vehicle.findFirst({
+              where: { name: vehicleItem.name || vehicleItem.itemName || "" },
+            });
         await createBooking({
           bookingCode: data.invoiceNumber,
           status: "Approved",
@@ -369,7 +407,7 @@ export async function saveInvoice(rawData: any) {
           deliveryLocation:
             rawData.deliveryLocation?.trim() || rawData.notes?.trim() || "Sesuai kesepakatan",
           mapsUrl: rawData.mapsUrl?.trim() || null,
-          vehicleId: (matchedVeh as any)?.id || "",
+          vehicleId: isBackupItem ? "__backup__" : (matchedVeh as any)?.id || "",
           vehicleName: vehicleItem.name || vehicleItem.itemName || "",
           startDate: startIso,
           pickupTime: rawData.pickupTime || "09:00",

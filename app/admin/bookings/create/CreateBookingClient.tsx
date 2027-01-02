@@ -55,8 +55,25 @@ export default function CreateBookingClient({
   const [mapsUrl, setMapsUrl] = useState(initialBooking?.mapsUrl || "");
   const [notes, setNotes] = useState(initialBooking?.notes || "");
 
+  const [isOtherVehicle, setIsOtherVehicle] = useState<boolean>(() =>
+    Boolean(
+      initialBooking &&
+        (initialBooking.vehicleId === "__backup__" ||
+          (!initialBooking.vehicleId &&
+            !vehicles.some(
+              (v) =>
+                v.name.toLowerCase() === (initialBooking.vehicleName || "").toLowerCase()
+            )))
+    )
+  );
+  const [customPlate, setCustomPlate] = useState(() => {
+    const m = (initialBooking?.notes || "").match(
+      /(?:Unit Cadangan|Plat Kendaraan Lain):\s*([^•\n]+)/i
+    );
+    return m ? m[1].trim() : "";
+  });
   const [vehicleId, setVehicleId] = useState(
-    initialBooking?.vehicleId || vehicles[0]?.id || ""
+    initialBooking?.vehicleId ?? vehicles[0]?.id ?? ""
   );
   const [vehicleName, setVehicleName] = useState(
     initialBooking?.vehicleName || vehicles[0]?.name || ""
@@ -81,12 +98,14 @@ export default function CreateBookingClient({
 
   const selectedVehicle = useMemo(
     () =>
-      vehicles.find(
-        (v) =>
-          (vehicleId && v.id === vehicleId) ||
-          v.name.toLowerCase() === vehicleName.toLowerCase()
-      ),
-    [vehicles, vehicleId, vehicleName]
+      isOtherVehicle
+        ? undefined
+        : vehicles.find(
+            (v) =>
+              (vehicleId && v.id === vehicleId) ||
+              v.name.toLowerCase() === vehicleName.toLowerCase()
+          ),
+    [isOtherVehicle, vehicles, vehicleId, vehicleName]
   );
 
   const durationDays = useMemo(
@@ -123,6 +142,15 @@ export default function CreateBookingClient({
   }, [bookedRanges, totalUnits, startDate, pickupTime, endDate, returnTime]);
 
   const handleVehicleSelect = (id: string) => {
+    if (id === "__other__") {
+      setIsOtherVehicle(true);
+      setVehicleId("__backup__");
+      setVehicleName("");
+      setCustomPlate("");
+      setDailyRate(0);
+      return;
+    }
+    setIsOtherVehicle(false);
     const found = vehicles.find((v) => v.id === id);
     if (!found) return;
     setVehicleId(found.id);
@@ -201,7 +229,19 @@ export default function CreateBookingClient({
         dailyRate,
         totalPrice,
         serviceMode,
-        notes: notes.trim() || null,
+        notes:
+          [
+            notes
+              .replace(/\s*•?\s*(?:Unit Cadangan|Plat Kendaraan Lain):\s*[^•\n]+/gi, "")
+              .trim(),
+            isOtherVehicle && customPlate.trim()
+              ? `Unit Cadangan: ${customPlate.trim().toUpperCase()}`
+              : isOtherVehicle
+                ? "Unit Cadangan"
+                : "",
+          ]
+            .filter(Boolean)
+            .join(" • ") || null,
       };
 
       if (isEdit && initialBooking) {
@@ -358,7 +398,7 @@ export default function CreateBookingClient({
                   Pilih Kendaraan *
                 </label>
                 <select
-                  value={selectedVehicle?.id || ""}
+                  value={isOtherVehicle ? "__other__" : selectedVehicle?.id || ""}
                   onChange={(e) => handleVehicleSelect(e.target.value)}
                   className="w-full px-3 py-2.5 text-[13.5px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400"
                 >
@@ -367,8 +407,42 @@ export default function CreateBookingClient({
                       {v.name} ({v.type}) — {formatRupiah(v.pricePerDay)}/hari
                     </option>
                   ))}
+                  <option value="__other__">Kendaraan Lain / Cadangan (Input Manual)</option>
                 </select>
               </div>
+
+              {isOtherVehicle && (
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-orange-50/50 border border-orange-200">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+                      Nama Kendaraan Lain / Cadangan *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={vehicleName}
+                      onChange={(e) => setVehicleName(e.target.value)}
+                      placeholder="Contoh: Toyota Veloz (Unit Cadangan)"
+                      className="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+                      Plat Nomor / DK (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={customPlate}
+                      onChange={(e) => setCustomPlate(e.target.value.toUpperCase())}
+                      placeholder="Contoh: DK 1234 XX"
+                      className="w-full px-3 py-2 text-[13px] font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                  <p className="sm:col-span-2 text-[11px] text-orange-700">
+                    Otomatis masuk ke kategori <strong>Kendaraan Lain / Cadangan</strong> di Report &amp; tidak memotong stok armada utama. Masukkan harga harian di kolom <strong>Tarif Harian (Rp)</strong> sebelah kanan.
+                  </p>
+                </div>
+              )}
 
               <div className="sm:col-span-2">
                 <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
@@ -441,6 +515,7 @@ export default function CreateBookingClient({
                   }}
                   bookedRanges={bookedRanges}
                   totalUnits={totalUnits}
+                  allowPast
                   placeholder="Pilih tanggal mulai"
                 />
               </div>
@@ -468,6 +543,7 @@ export default function CreateBookingClient({
                   onChange={setEndDate}
                   bookedRanges={bookedRanges}
                   totalUnits={totalUnits}
+                  allowPast
                   placeholder="Pilih tanggal selesai"
                 />
               </div>

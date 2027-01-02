@@ -260,6 +260,13 @@ export default function ReportsClient({
         if (!matchDate || !matchStatus) return null;
 
         const items: any[] = inv.items ?? [];
+        const ongkirItems = items.filter(
+          (it) => it.type === "Ongkir" || it.itemType === "Ongkir"
+        );
+        const ongkir = ongkirItems.reduce(
+          (sum, it) => sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
+          0
+        );
 
         if (reportType === "all") {
           const collected = getInvoiceCollectedRevenue(inv);
@@ -269,6 +276,7 @@ export default function ReportsClient({
             inv,
             invDate,
             matchedItems: items,
+            ongkir,
             revenue,
             expense,
             profit: revenue - expense,
@@ -299,14 +307,27 @@ export default function ReportsClient({
           return item.type !== "Kendaraan" && item.type !== "Ongkir";
         });
 
-        if (matchedItems.length === 0) return null;
+        const isOngkirOnlyVehicle =
+          reportType === "vehicle" &&
+          selectedVehicle === "all" &&
+          selectedPlate === "all" &&
+          matchedItems.length === 0 &&
+          ongkirItems.length > 0 &&
+          ongkirItems.length === items.length;
 
-        const isPureMatch = matchedItems.length === items.length;
+        if (matchedItems.length === 0 && !isOngkirOnlyVehicle) return null;
+
+        const rowOngkir = reportType === "vehicle" ? ongkir : 0;
+        const isPureMatch =
+          reportType === "vehicle"
+            ? matchedItems.length + ongkirItems.length === items.length
+            : matchedItems.length === items.length;
         const collected = getInvoiceCollectedRevenue(inv);
-        const itemSum = matchedItems.reduce(
-          (sum, it) => sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
-          0
-        );
+        const itemSum =
+          matchedItems.reduce(
+            (sum, it) => sum + (Number(it.subtotal) || Number(it.price) * Number(it.quantity) || 0),
+            0
+          ) + rowOngkir;
         const revenue = isPaidStatus(inv.status)
           ? isPureMatch
             ? Number(inv.grandTotal) || 0
@@ -324,7 +345,8 @@ export default function ReportsClient({
         return {
           inv,
           invDate,
-          matchedItems,
+          matchedItems: isOngkirOnlyVehicle ? ongkirItems : matchedItems,
+          ongkir: rowOngkir,
           revenue,
           expense,
           profit,
@@ -389,6 +411,7 @@ export default function ReportsClient({
   }, [filteredOpExpenses]);
 
   const totalRevenue = paidRows.reduce((s, r) => s + r.revenue, 0);
+  const totalOngkir = paidRows.reduce((s, r) => s + r.ongkir, 0);
   const totalInvoiceExpense = paidRows.reduce((s, r) => s + r.expense, 0);
   const totalExpense = totalInvoiceExpense + opExpenseTotals.all;
   const netProfit = totalRevenue - totalExpense;
@@ -644,7 +667,11 @@ export default function ReportsClient({
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+          reportType !== "travel" ? "lg:grid-cols-5" : "lg:grid-cols-4"
+        }`}
+      >
         {[
           {
             label: "Total Revenue (Lunas)",
@@ -653,6 +680,17 @@ export default function ReportsClient({
             bg: "bg-emerald-50/50",
             border: "border-emerald-100",
           },
+          ...(reportType !== "travel"
+            ? [
+                {
+                  label: "Total Ongkir",
+                  value: formatRupiah(totalOngkir),
+                  color: "text-sky-600",
+                  bg: "bg-sky-50/50",
+                  border: "border-sky-100",
+                },
+              ]
+            : []),
           {
             label: "Total Expense",
             value: formatRupiah(totalExpense),
@@ -815,6 +853,7 @@ export default function ReportsClient({
                   "Customer",
                   ...(reportType !== "all" ? ["Item / Unit"] : []),
                   "Revenue",
+                  ...(reportType !== "travel" ? ["Ongkir"] : []),
                   "Expense",
                   "Profit",
                   "Margin",
@@ -833,14 +872,14 @@ export default function ReportsClient({
               {reportRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={reportType !== "all" ? 9 : 8}
+                    colSpan={reportType === "vehicle" ? 10 : reportType === "all" ? 9 : 9}
                     className="px-4 py-8 text-center text-[13px] text-slate-400"
                   >
                     Tidak ada data invoice untuk filter yang dipilih.
                   </td>
                 </tr>
               ) : (
-                reportRows.map(({ inv, invDate, matchedItems, revenue, expense, profit }) => {
+                reportRows.map(({ inv, invDate, matchedItems, ongkir, revenue, expense, profit }) => {
                   const margin = revenue > 0 ? Math.round((profit / revenue) * 100) : 0;
                   const itemNames = matchedItems
                     .map((it) => {
@@ -873,6 +912,11 @@ export default function ReportsClient({
                       <td className="px-3 py-2.5 text-[11.5px] font-semibold text-emerald-600 whitespace-nowrap">
                         {formatRupiah(revenue).replace(",00", "")}
                       </td>
+                      {reportType !== "travel" && (
+                        <td className="px-3 py-2.5 text-[11.5px] font-medium text-sky-600 whitespace-nowrap">
+                          {ongkir > 0 ? formatRupiah(ongkir).replace(",00", "") : "—"}
+                        </td>
+                      )}
                       <td className="px-3 py-2.5 text-[11.5px] text-rose-500 whitespace-nowrap">
                         {expense > 0 ? formatRupiah(expense).replace(",00", "") : "—"}
                       </td>

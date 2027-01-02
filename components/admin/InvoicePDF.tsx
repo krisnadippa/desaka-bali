@@ -342,7 +342,10 @@ export default function InvoicePDF({ invoice, showExpense = false }: InvoicePDFP
             <View key={item.id || `${item.name}-${i}`} style={[styles.tableRow, i % 2 !== 0 ? { backgroundColor: '#f8fafc' } : {}]}>
               <View style={styles.tableColDesc}>
                 <Text style={styles.tdDescName}>{item.name}</Text>
-                {item.description && <Text style={styles.tdDescNotes}>{item.description}</Text>}
+                {(() => {
+                  const cleanDesc = (item.description || "").replace(/\s*\[Unit Cadangan\]/gi, "").trim();
+                  return cleanDesc ? <Text style={styles.tdDescNotes}>{cleanDesc}</Text> : null;
+                })()}
               </View>
               <View style={styles.tableColType}>
                 <View style={styles.tdType}>
@@ -462,12 +465,15 @@ export default function InvoicePDF({ invoice, showExpense = false }: InvoicePDFP
         {/* Bottom Section */}
         <View style={styles.bottomSection} wrap={false}>
           <View style={styles.notesCol}>
-            {invoice.notes && (
-              <View style={{ marginBottom: 12 }}>
-                <Text style={styles.notesTitle}>Notes</Text>
-                <Text style={styles.notesText}>{invoice.notes}</Text>
-              </View>
-            )}
+            {(() => {
+              const cleanNotes = (invoice.notes || "").replace(/\s*•?\s*Unit Cadangan(?::\s*[^•\n]+)?/gi, "").trim();
+              return cleanNotes ? (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.notesTitle}>Notes</Text>
+                  <Text style={styles.notesText}>{cleanNotes}</Text>
+                </View>
+              ) : null;
+            })()}
             <View>
               <Text style={styles.notesTitle}>Payment Terms</Text>
               <Text style={styles.notesText}>Payment should be made before the due date. Thank you for choosing Desaka Bali.</Text>
